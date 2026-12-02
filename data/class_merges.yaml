@@ -31,6 +31,10 @@ merge:
   wd_Q139266197: hot_pot              # Taiwanese hot pot
   wd_Q15935161: hot_pot               # mutton hot pot
   wd_Q18883046: hot_pot               # mala hot pot
+  wd_Q44080298: wd_Q3349224           # Banglar Rosogolla -> rosogolla (the same sweet; v7 mixed them up most)
+  wd_Q13434162: yaprak_sarma          # sarma -> Yaprak Sarma (stuffed leaves, same recipe values)
+  wd_Q135980010: wd_Q5367573          # minced meat pie -> meat pie
+  wd_Q891358: wd_Q70125               # pastéis de bacalhau -> croquette (a cod croquette; v7 confused them most)
 # never predicted, and left out of training: a Wikipedia list page's photo category, and Commons groups that are vague
 # collections rather than one dish, or that the v5 model got (almost) never right (recall or precision under 25%)
 drop:
@@ -53,3 +57,9 @@ drop:
   - wd_Q16172783    # banana cake (mostly stole other cakes' photos)
   - wd_Q8265768     # "lower leg": a Commons category of body parts, not a dish
   - wd_Q25842375    # "street food of Thailand": a topic, not one dish
+  # v7 review: not one dish (a brand, a bag of treats, any small appetiser, any curry with rice); still searchable
+  - wd_Q5750159     # Hi-Chew (a candy brand: wrappers and packets)
+  - wd_Q2595034     # goodie bag
+  - wd_Q481774      # amuse-bouche
+  - wd_Q7323065     # rice and curry
+  - wd_Q32841224    # Pâté Hénaff (a canned brand: photos of tins; the barcode scanner covers it)

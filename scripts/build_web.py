@@ -118,9 +118,16 @@ def main() -> None:
     helper = json.loads(old.read_text(encoding="utf-8")).get("helper") if old.exists() else None
     if args.helper_meta:
         h = json.loads(Path(args.helper_meta).read_text(encoding="utf-8"))
-        helper = {"file": args.helper_file, "classes": h["classes"], "temperature": h["temperature"]}
+        helper = {"file": args.helper_file, "classes": h["classes"], "temperature": h["temperature"],
+                  "img_size": h.get("img_size", 224), "resize": h.get("resize", 256)}
+    if helper:
+        # the helper has its own input size (v4: 224 px); the app prepares a second image for it when the main differs
+        helper.setdefault("img_size", 224)
+        helper.setdefault("resize", 256)
     if helper and set(helper["classes"]) <= cls and (DOCS / "model" / helper["file"]).exists() and not args.no_helper:
         meta["helper"] = helper
+    elif helper and not args.no_helper:
+        print(f"helper model left out: {sorted(set(helper['classes']) - cls)[:5]} are not dishes of the new model")
     # the "dish I don't know" threshold belongs to one model: a new model needs scripts/calibrate_unknown.py
     if old.exists() and json.loads(old.read_text(encoding="utf-8")).get("classes") == meta["classes"] and \
             json.loads(old.read_text(encoding="utf-8")).get("temperature") == meta["temperature"]:

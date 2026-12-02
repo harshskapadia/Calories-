@@ -234,7 +234,11 @@ async function analyze(blob) {
   const avg = Array.from({ length: C }, (_, k) => (L[k] + L[C + k]) / 2);
   let helperProbs = null;
   if (state.helper) {
-    const H = state.meta.helper.classes.length, HL = (await state.helper.run({ image: input })).logits.data;
+    const h = state.meta.helper;
+    // the helper keeps its own input size (v4: 224 px) when the main model runs at another (v8: 288 px)
+    const hin = (h.img_size || 224) === state.meta.img_size ? input
+      : await toTensor(blob, { size: h.img_size || 224, resize: h.resize || 256 });
+    const H = h.classes.length, HL = (await state.helper.run({ image: hin })).logits.data;
     helperProbs = softmax(Array.from({ length: H }, (_, k) => (HL[k] + HL[H + k]) / 2), state.meta.helper.temperature);
   }
   const probs = combineProbs(softmax(avg, state.meta.temperature), helperProbs);

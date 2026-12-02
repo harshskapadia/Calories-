@@ -117,3 +117,25 @@ def test_photo_checks_never_starve_a_dish(tmp_path: Path, monkeypatch: pytest.Mo
     monkeypatch.setattr(C, "CHECKS", tmp_path / "c.csv.gz")
     C.save_checks(checks)
     assert C.rejected() == {("s", "koba/11.jpg"), ("s", "pizza/50.jpg")}
+
+
+def test_new_image_size_keeps_the_split(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """v8 exports photos at 336 px: every photo v7 had (at 256 px) keeps its train/test split; Commons stays at 256."""
+    assert P.same_photo("food101_336/train/pizza/train_000001.jpg") == "food101/train/pizza/train_000001.jpg"
+    assert P.source_dir({"dir": "food101_256"}, 336) == "food101_336"
+    assert P.source_dir({"dir": "commons_256", "max_short_side": 256}, 336) == "commons_256"
+    monkeypatch.setattr(P, "CACHE", tmp_path)
+    monkeypatch.setattr(P, "SPLITS", tmp_path / "splits")
+    (tmp_path / "splits").mkdir()
+    for split, paths in {"train": [], "val": [], "test": ["food101_256/train/pizza/3.jpg"]}.items():
+        with open(tmp_path / "splits" / f"old_{split}.csv", "w", newline="", encoding="utf-8") as f:
+            csv.writer(f).writerows([("path", "label"), *[(p, "pizza") for p in paths]])
+    index = tmp_path / "index.csv"
+    with open(index, "w", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerows([("path", "label", "split"),
+                                 *[(f"food101_336/train/pizza/{i}.jpg", "pizza", "train") for i in range(60)],
+                                 *[(f"food101_336/test/pizza/{i}.jpg", "pizza", "test") for i in range(25)]])
+    out = P.make_splits(tmp_path, name="new", index_file=index, keep_splits_from="old")
+    test = {r["path"] for r in csv.DictReader(open(out["test"], encoding="utf-8"))}
+    train = {r["path"] for r in csv.DictReader(open(out["train"], encoding="utf-8"))}
+    assert "food101_336/train/pizza/3.jpg" in test and "food101_336/train/pizza/3.jpg" not in train

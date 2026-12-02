@@ -40,6 +40,7 @@ indianfoods15:
   drop: [paneer]                   # "paneer" mixes several different paneer dishes
 
 cafsd:
+  max_short_side: 256            # crops of scene photos: fetching the whole dataset again for a few extra pixels isn't worth it
   # Central Asian Food Scenes: photos of whole tables with a box per item. We crop the named dishes.
   type: yolo_crops
   hf: issai/Central_Asian_Food_Scenes_Dataset
@@ -86,6 +87,7 @@ cafsd:
     ice-cream: ice_cream
 
 frcitems:
+  max_short_side: 256            # small crops
   # Drinks and fruit cut out of the Food Recognition 2022 phone photos already converted by scripts/prepare_foodrec.py
   # (MyFoodRepo, CC-BY-4.0). Only plate-model classes whose source labels are clean are used ("apple" also holds plums
   # and fruit salad, "bread" holds crepes and waffles, "egg" overlaps omelette: those are left out).
@@ -131,6 +133,7 @@ turkish25:
     pirinc_pilavi: rice_pilaf
 
 mmfood:
+  max_short_side: 256            # downloaded photo by photo: not fetched again at a larger size
   # MM-Food-100K: ~100k crowd-sourced phone photos with a dish name (AI-written, reviewed by people). Only clear, frequent
   # names are used, merged into one label each; vague ones ("mixed asian cuisine", "meat stew", "birthday cake") are skipped.
   type: mmfood_names
@@ -220,6 +223,7 @@ mmfood:
     coffee: [iced coffee]
 
 commons:
+  max_short_side: 256            # Commons thumbnails are only ~330 px wide: a larger export adds no detail
   # Wikimedia Commons photos of the world dishes the app already knows from Wikidata (CC BY / CC BY-SA / public domain;
   # each file's own licence and authors are on its Commons page). The photo list data/commons_dishes.csv.gz is built
   # by scripts/build_commons_dishes.py (automatically, the first time); only small thumbnails are downloaded.

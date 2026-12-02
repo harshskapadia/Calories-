@@ -25,6 +25,7 @@ import argparse
 import csv
 import os
 import random
+import re
 import sys
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
@@ -62,6 +63,19 @@ def load_sources() -> dict[str, dict]:
     return yaml.safe_load(SOURCES_FILE.read_text(encoding="utf-8"))
 
 
+def source_dir(spec: dict, short_side: int) -> str:
+    """data/cache/<this> for a source exported at ``short_side``. A source whose originals are small (Commons thumbnails)
+    or costly to fetch again sets ``max_short_side`` and keeps its existing smaller export."""
+    size = min(short_side, spec.get("max_short_side", short_side))
+    return spec["dir"].replace("_256", f"_{size}")
+
+
+def same_photo(path: str) -> str:
+    """A manifest path without its export size ("food101_336/train/x.jpg" -> "food101/train/x.jpg"), so a run at a new
+    image size keeps an earlier run's split for every photo."""
+    return re.sub(r"^([^/]+?)_\d+/", r"\1/", path)
+
+
 def export(short_side: int = 256, workers: int = os.cpu_count() or 2, source: str = "food101") -> Path:
     """Stream one HF image-classification dataset and save resized JPEGs + index.csv.
 
@@ -71,7 +85,8 @@ def export(short_side: int = 256, workers: int = os.cpu_count() or 2, source: st
     from datasets import Image as HFImage, load_dataset
 
     spec = load_sources()[source]
-    out_root = CACHE / spec["dir"].replace("_256", f"_{short_side}")
+    out_root = CACHE / source_dir(spec, short_side)
+    short_side = min(short_side, spec.get("max_short_side", short_side))
     index_path = out_root / "index.csv"
     if load_sources()[source].get("type") == "local_folder":  # your own photos: re-read every time (you may add more)
         return export_local_folder(load_sources()[source], out_root, short_side)
@@ -529,7 +544,7 @@ def build_combined_index(sources: list[str], short_side: int, name: str) -> Path
         w = csv.writer(fo)
         w.writerow(["path", "label", "split", "source"])
         for src in sources:
-            d = specs[src]["dir"].replace("_256", f"_{short_side}")
+            d = source_dir(specs[src], short_side)
             aliases = specs[src].get("aliases") or {}
             drop = set(specs[src].get("drop") or [])
             with open(CACHE / d / "index.csv", newline="", encoding="utf-8") as fi:
@@ -610,16 +625,17 @@ def make_splits(
             if not f.exists():
                 raise SystemExit(f"{f} not found: run the earlier model's data step first, or remove keep_splits_from")
             with open(f, newline="", encoding="utf-8") as fh:
-                prev.update({r["path"]: split for r in csv.DictReader(fh)})
+                prev.update({same_photo(r["path"]): split for r in csv.DictReader(fh)})
         moved = 0
         fixed: dict[str, list[tuple[str, str]]] = {"train": [], "val": [], "test": []}
         for split, rows in out.items():
             for path, cls in rows:
-                to = prev.get(path, split)
+                to = prev.get(same_photo(path), split)
                 moved += to != split
                 fixed[to].append((path, cls))
         out = fixed
-        print(f"[split] kept the {keep_splits_from} split for {sum(p in prev for r in out.values() for p, _ in r)} photos "
+        print(f"[split] kept the {keep_splits_from} split for "
+              f"{sum(same_photo(p) in prev for r in out.values() for p, _ in r)} photos "
               f"({moved} moved back)")
 
     SPLITS.mkdir(parents=True, exist_ok=True)
@@ -655,7 +671,7 @@ def splits_from_config(d: dict, export_missing: bool = False, workers: int = os.
         return make_splits(root, **kwargs)
     specs = load_sources()
     for src in sources:
-        idx = CACHE / specs[src]["dir"].replace("_256", f"_{short}") / "index.csv"
+        idx = CACHE / source_dir(specs[src], short) / "index.csv"
         if specs[src].get("type") == "local_folder" or not idx.exists():
             if not export_missing and specs[src].get("type") != "local_folder":
                 raise FileNotFoundError(f"dataset {src!r} not exported yet: run `python run_all.py --steps data` first")

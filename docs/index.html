@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="NutriSnap">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="preload" href="fonts/archivo-wdth.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=924c5771e4">
+  <link rel="stylesheet" href="style.css?v=6d7cd93ae2">
 </head>
 <body>
   <header class="topbar">
@@ -353,9 +353,20 @@
       <div class="card learned">
         <div class="card-head"><h2>🧠 Learned from you</h2><span class="muted small" id="learned-count"></span></div>
         <p class="muted small">When you correct a photo (another dish, a search result, a drink), NutriSnap remembers it and suggests
-          your answer next time a similar photo comes up. It keeps only a numeric fingerprint of the photo, never the photo, and
-          only on this phone.</p>
+          your answer next time a similar photo comes up. It keeps only a numeric fingerprint of the photo (not the photo, unless
+          you tick the box below), and only on this phone.</p>
         <button id="learn-forget" type="button" class="btn ghost wide" hidden>Forget all</button>
+        <label class="second-toggle fix-toggle"><input type="checkbox" id="fix-on">
+          <span>Also keep a small copy of each photo you correct, to train your own copy of the model
+          <span class="muted">(off by default, stays on this phone)</span></span></label>
+        <div id="fix-tools" hidden>
+          <p class="muted small" id="fix-count"></p>
+          <div class="backup-actions">
+            <button id="fix-export" type="button" class="btn primary">Export my corrections</button>
+            <button id="fix-clear" type="button" class="btn ghost">Delete these photos</button>
+          </div>
+          <p id="fix-status" class="hint" role="status" aria-live="polite"></p>
+        </div>
       </div>
 
       <div class="card backup" id="backup-card">
@@ -379,6 +390,7 @@
         <button id="new-photo" type="button" class="btn ghost small-btn new-photo">📸 New photo</button>
       </div>
       <div id="warn" class="warn" hidden></div>
+      <div id="close" class="plate-dish close-call" hidden></div>
       <div id="learn" class="plate-dish learn" role="status" hidden></div>
       <div id="drink-pick" class="plate-dish drink-pick" hidden></div>
       <ol id="top3" class="top3"></ol>
@@ -559,15 +571,15 @@
   </div>
 
   <script src="ort/ort.wasm.min.js"></script>
-  <script src="app.js?v=8111e7367d"></script>
+  <script src="app.js?v=a5c8fb1afa"></script>
   <script src="products.js?v=5c2fdfff6c"></script>
   <script src="openvocab.js?v=1d19f433c1"></script>
   <script src="plate.js?v=f75ede5795"></script>
   <script src="diary.js?v=5c6efe06cc"></script>
-  <script src="learn.js?v=83e94f1c79"></script>
+  <script src="learn.js?v=2ea2bc66d9"></script>
   <script src="quicklog.js?v=824cda88c3"></script>
   <script src="weight.js?v=804c49732f"></script>
-  <script src="backup.js?v=8c2d4501c1"></script>
+  <script src="backup.js?v=25515281fa"></script>
   <script src="report.js?v=60299acc57"></script>
   <script src="recipes.js?v=336f182ad5"></script>
   <script src="labelscan.js?v=39bc039976"></script>

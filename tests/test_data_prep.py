@@ -44,6 +44,31 @@ def test_my_photos_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     assert min(img.size) == 256
 
 
+def test_exported_corrections_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app's "Export my corrections" zip names folders "<name> [<key>]": the key wins, whatever the name says."""
+    monkeypatch.setattr(P, "ROOT", tmp_path)
+    (tmp_path / "docs" / "data").mkdir(parents=True)
+    (tmp_path / "docs" / "data" / "foods.json").write_text((ROOT / "docs" / "data" / "foods.json").read_text(encoding="utf-8"),
+                                                           encoding="utf-8")
+    _photos(tmp_path / "my" / "Çörek [wd_Q24027629]", 16)      # name the old normaliser can't read
+    _photos(tmp_path / "my" / "Whatever [not_a_dish_key]", 16)  # unknown key: skipped
+    out = P.export_local_folder({"path": "my", "min_images": 15}, tmp_path / "out", 256)
+    rows = list(csv.DictReader(open(out / "index.csv", encoding="utf-8")))
+    assert {r["label"] for r in rows} == {"wd_Q24027629"} and len(rows) == 16
+
+
+def test_dish_names_are_tidy() -> None:
+    sys.path.insert(0, str(ROOT))
+    from src.nutrition import nice_name
+
+    assert nice_name("goose as food") == "Goose" and nice_name("gimbap") == "Gimbap" and nice_name("Vieta (dish)") == "Vieta"
+    assert nice_name("Koba (sweet)") == "Koba (sweet)" and nice_name("iPhone cake") == "iPhone cake"
+    import json
+
+    meta = json.loads((ROOT / "docs" / "model" / "meta.json").read_text(encoding="utf-8"))
+    assert not [n for n in meta["display_names"] if n[:1].islower()]
+
+
 def test_merges_drops_and_kept_splits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     merges = yaml.safe_load((ROOT / "data" / "class_merges.yaml").read_text(encoding="utf-8"))
     dup, parent = "wd_Q152088", merges["merge"]["wd_Q152088"]  # fries -> french_fries

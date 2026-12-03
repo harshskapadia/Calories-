@@ -2,7 +2,7 @@
    "nutrisnap.*" keys (profile, food log, weight, learned corrections, tour). A backup is that data as one JSON file. */
 "use strict";
 
-const BACKUP_KEYS = ["nutrisnap.profile.v1", "nutrisnap.log.v1", "nutrisnap.weight.v1", "nutrisnap.learned.v1", "nutrisnap.tour.v1", "nutrisnap.cheer.v1", "nutrisnap.favs.v1", "nutrisnap.water.v1", "nutrisnap.recipes.v1", "nutrisnap.portions.v1", "nutrisnap.platesize.v1", "nutrisnap.prefs.v1", "nutrisnap.labels.v1"];
+const BACKUP_KEYS = ["nutrisnap.profile.v1", "nutrisnap.log.v1", "nutrisnap.weight.v1", "nutrisnap.learned.v1", "nutrisnap.tour.v1", "nutrisnap.cheer.v1", "nutrisnap.favs.v1", "nutrisnap.water.v1", "nutrisnap.recipes.v1", "nutrisnap.portions.v1", "nutrisnap.platesize.v1", "nutrisnap.prefs.v1", "nutrisnap.labels.v1", "nutrisnap.fixphotos.v1"];
 
 function backupData() {
   const data = {};
@@ -55,11 +55,12 @@ async function restoreBackup(file) {
 }
 
 function deleteAllData() {
-  if (!confirm("Delete everything NutriSnap stored on this phone?\n\nYour calorie target, food log, weight history and learned corrections will be gone. Download a backup first if you might want them back.")) return;
+  if (!confirm("Delete everything NutriSnap stored on this phone?\n\nYour calorie target, food log, weight history, learned corrections and kept photos will be gone. Download a backup first if you might want them back.")) return;
   if (!confirm("Are you sure? This can't be undone.")) return;
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith("nutrisnap.") || k === "iosHintDismissed") localStorage.removeItem(k);
   } catch { /* storage blocked: nothing to delete */ }
+  try { indexedDB.deleteDatabase("nutrisnap-fixes"); } catch { /* none */ } // photos kept for "Export my corrections"
   location.reload();
 }
 

@@ -858,3 +858,7 @@ input[type="range"] { height: 44px; }
 /* before a food is picked, the card offers search only: no empty label, no Add button pinned over nothing */
 #nutrition:not(.has-food) :is(.nf, .field:has(> .seg), #style-field, #add-today, #added, #burn, #source, #product-info) { display: none; }
 #nutrition:not(.has-food) .field { margin-top: 0; }
+#close { margin: 0 0 12px; }
+#fix-tools { margin-top: 10px; }
+#fix-tools .backup-actions { grid-template-columns: 1fr; } /* long labels: stacked on phones */
+#close .btn { justify-self: start; }

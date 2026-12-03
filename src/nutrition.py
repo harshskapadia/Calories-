@@ -7,6 +7,7 @@ USDA FoodData Central / FNDDS). All numbers are *estimates* for a typical recipe
 from __future__ import annotations
 
 import csv
+import re
 from dataclasses import dataclass, asdict
 from functools import lru_cache
 from pathlib import Path
@@ -152,6 +153,14 @@ def total(estimates: list[NutritionEstimate]) -> dict[str, float]:
     return {k: round(sum(getattr(e, k) for e in estimates), 1) for k in keys}
 
 
+def nice_name(name: str) -> str:
+    """Tidy a Wikidata label for display: "goose as food" -> "Goose", "Vieta (dish)" -> "Vieta", "gimbap" -> "Gimbap"."""
+    n = re.sub(r"^(Category|Cookbook):", "", name.strip())
+    n = re.sub(r"\s+as food$", "", n)
+    n = re.sub(r"\s*\((food|dish)\)$", "", n, flags=re.I)
+    return n[:1].upper() + n[1:] if n and not n[1:2].isupper() else (n or name)
+
+
 def world_dishes(path: str | Path = WORLD_JSON) -> dict[str, FoodInfo]:
     """The wd_* world dishes from the web app's food table, keyed like NutritionDB keys (lower case)."""
     import json
@@ -161,7 +170,7 @@ def world_dishes(path: str | Path = WORLD_JSON) -> dict[str, FoodInfo]:
     out = {}
     for r in json.loads(Path(path).read_text(encoding="utf-8")):
         if r[0].startswith("wd_"):
-            out[NutritionDB.normalize(r[0])] = FoodInfo(name=r[0], display_name=r[1], kcal_per_100g=r[2], protein_per_100g=r[3],
+            out[NutritionDB.normalize(r[0])] = FoodInfo(name=r[0], display_name=nice_name(r[1]), kcal_per_100g=r[2], protein_per_100g=r[3],
                                                         carbs_per_100g=r[4], fat_per_100g=r[5], serving_g=r[6], match=r[7],
                                                         source=r[8])
     return out

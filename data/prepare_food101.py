@@ -398,7 +398,8 @@ def dish_names() -> dict[str, str]:
 
 def export_local_folder(spec: dict, out_root: Path, short_side: int) -> Path:
     """Your own photos: data/my_photos/<dish>/*.jpg, where <dish> is a dish the app knows (its name as shown in the app,
-    e.g. "Halal snack pack" or "halal_snack_pack", or a class key like "pani_puri"). Photos are resized; every 5th
+    e.g. "Halal snack pack" or "halal_snack_pack", or a class key like "pani_puri"; the app's "Export my corrections"
+    names them "<name> [<key>]"). Photos are resized; every 5th
     photo (by content) is kept for testing. Re-read on every run, so you can keep adding photos."""
     import hashlib
     import re
@@ -410,7 +411,9 @@ def export_local_folder(spec: dict, out_root: Path, short_side: int) -> Path:
     rows, unknown = [], []
     folders = sorted(p for p in src.iterdir() if p.is_dir()) if src.exists() else []
     for folder in folders:
-        key = names.get(re.sub(r"[^a-z0-9]+", " ", folder.name.lower().replace("_", " ")).strip())
+        tag = re.search(r"\[([A-Za-z0-9_]+)\]\s*$", folder.name)  # the app's export: "Caesar salad [caesar_salad]"
+        key = tag.group(1) if tag and tag.group(1) in names.values() else \
+            names.get(re.sub(r"[^a-z0-9]+", " ", folder.name.lower().replace("_", " ")).strip())
         if not key:
             unknown.append(folder.name)
             continue

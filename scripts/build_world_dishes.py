@@ -180,7 +180,7 @@ def build() -> None:
         return np.concatenate(out)
 
     # 1. nutrition link: nearest food (by meaning) among our dishes + USDA foods
-    from src.nutrition import load_full_db
+    from src.nutrition import load_full_db, nice_name
 
     db = load_full_db()
     food_keys = list(db.classes)
@@ -205,7 +205,7 @@ def build() -> None:
         meta["keys"].append(key)
         region_of_key[key] = d["region"]
         # [key, name, kcal, p, c, f, serving, match, source] -- nutrition borrowed from the most similar food
-        foods.append([key, d["label"], src[2], src[3], src[4], src[5], src[6], "approx",
+        foods.append([key, nice_name(d["label"]), src[2], src[3], src[4], src[5], src[6], "approx",
                       f"{src[1]}|{d['desc']}|{d['qid']}|{s:.2f}"])
     bank = np.fromfile(DOCS / "model" / "clip_text.bin", dtype=np.int8)[:len(base) * meta["dim"]]
     q = np.clip(np.round(P * 127), -127, 127).astype(np.int8)

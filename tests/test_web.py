@@ -220,6 +220,11 @@ def test_learns_from_you() -> None:
     assert "LEARN_SIM = 0.8" in js and "function learnRemember" in js and "function learnSuggest" in js
     html = _page("index.html")
     assert 'src="learn.js"' in html and 'id="learn"' in html and 'id="learn-forget"' in html
+    # "Export my corrections": off by default, photos only in IndexedDB, zip folders "<name> [<key>]"
+    assert 'id="fix-on"' in html and 'id="fix-export"' in html and "fixKeep(key)" in js and "function zipStore" in js
+    assert 'getItem(FIX_ON) === "1"' in js and "[${r.k}]" in js
+    assert "nutrisnap-fixes" in (DOCS / "backup.js").read_text(encoding="utf-8")  # "Delete all my data" removes them
+    assert 'id="close"' in html and "p2 < 0.2" in (DOCS / "app.js").read_text(encoding="utf-8")  # close call: one tap
     for f in ("app.js", "openvocab.js", "plate.js"):  # every way of correcting a photo is remembered
         assert "learnRemember(" in (DOCS / f).read_text(encoding="utf-8"), f
 

@@ -1,6 +1,6 @@
 /* "Learns from you": remembers your corrections on this phone and suggests them for similar photos.
    Each memory is the dish model's 768-number image embedding ("fingerprint", int8) + the food you chose. The photo
-   itself is never stored, and nothing leaves the device. The closest memory wins, so a wrong suggestion fixes itself:
+   itself is not stored (unless you turn on "keep a small copy" below), and nothing leaves the device. The closest memory wins, so a wrong suggestion fixes itself:
    answering "No" stores that photo with the answer you kept. */
 "use strict";
 
@@ -56,6 +56,7 @@ function learnNearest(e) {
 
 /** The user explicitly chose `key` for the current photo: remember it. */
 function learnRemember(key) {
+  fixKeep(key);
   const e = state.lastEmb;
   if (!e || !state.foods.has(key)) return;
   const near = learnNearest(e);
@@ -106,3 +107,134 @@ $("learn-forget").addEventListener("click", () => {
   renderLearned();
 });
 renderLearned();
+
+/* "Export my corrections" (off by default): when on, every photo you answer explicitly (a corrected dish, or "No, it's X")
+   is kept as a small JPEG (400 px short side, ~40 KB) in this browser's IndexedDB, with the dish you chose. The export is a
+   zip with one folder per dish, "<name> [<key>]", which training reads from data/my_photos/. Nothing is uploaded. */
+const FIX_ON = "nutrisnap.fixphotos.v1";
+const FIX_DB = "nutrisnap-fixes";
+const FIX_MAX = 500;            // newest photos kept (~20 MB)
+const fixIds = new WeakMap();   // photo -> its record: answering the same photo again replaces the dish
+
+function fixOn() { try { return localStorage.getItem(FIX_ON) === "1"; } catch { return false; } }
+
+function fixDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(FIX_DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("photos", { keyPath: "id" });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+
+async function fixTx(mode, fn) {
+  const db = await fixDb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction("photos", mode), req = fn(tx.objectStore("photos"));
+    tx.oncomplete = () => { db.close(); res(req && "result" in req ? req.result : undefined); };
+    tx.onerror = () => { db.close(); rej(tx.error); };
+  });
+}
+
+async function fixShrink(blob, side = 400) {
+  const bmp = await createImageBitmap(blob, { imageOrientation: "from-image" });
+  const sc = Math.min(1, side / Math.min(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  const out = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.88));
+  return new Uint8Array(await out.arrayBuffer());
+}
+
+async function fixKeep(key) {
+  const blob = state.lastBlob, food = state.foods.get(key);
+  if (!fixOn() || !blob || !food || key.startsWith("fndds_")) return; // USDA ingredients/drinks aren't dishes to train
+  try {
+    let id = fixIds.get(blob);
+    if (!id) { id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; fixIds.set(blob, id); }
+    const jpg = await fixShrink(blob);
+    await fixTx("readwrite", (st) => st.put({ id, k: key, n: food.name, t: Date.now(), jpg }));
+    const ids = (await fixTx("readonly", (st) => st.getAllKeys())).sort();
+    if (ids.length > FIX_MAX) await fixTx("readwrite", (st) => { for (const old of ids.slice(0, ids.length - FIX_MAX)) st.delete(old); });
+  } catch { /* storage full or blocked: learning still works */ }
+  renderFixes();
+}
+
+// minimal zip writer (stored, no compression: JPEGs don't shrink anyway)
+const CRC = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+function crc32(d) { let c = 0xffffffff; for (let i = 0; i < d.length; i++) c = CRC[(c ^ d[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+
+function zipStore(files) {
+  const enc = new TextEncoder(), parts = [], dir = [];
+  let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), crc = crc32(f.data), h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); // UTF-8 names
+    h.setUint32(14, crc, true); h.setUint32(18, f.data.length, true); h.setUint32(22, f.data.length, true);
+    h.setUint16(26, name.length, true);
+    parts.push(h, name, f.data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint32(16, crc, true); c.setUint32(20, f.data.length, true); c.setUint32(24, f.data.length, true);
+    c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    dir.push(c, name);
+    off += 30 + name.length + f.data.length;
+  }
+  const size = dir.reduce((a, p) => a + p.byteLength, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, size, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...dir, end], { type: "application/zip" });
+}
+
+async function fixExport() {
+  const all = await fixTx("readonly", (st) => st.getAll());
+  if (!all.length) return;
+  const folder = (r) => `${r.n.replace(/[\\/:*?"<>|\[\]]+/g, " ").replace(/\s+/g, " ").trim()} [${r.k}]`;
+  const per = {}, enc = new TextEncoder();
+  const files = all.sort((a, b) => a.t - b.t).map((r) => {
+    const f = folder(r);
+    per[f] = (per[f] || 0) + 1;
+    return { name: `${f}/${r.id}.jpg`, data: r.jpg };
+  });
+  const lines = Object.entries(per).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${n}\t${f}${n < 15 ? "   (needs 15+ to be used)" : ""}`);
+  files.unshift({ name: "README.txt", data: enc.encode(
+    "NutriSnap: photos you corrected, one folder per dish.\n" +
+    "Unzip into data/my_photos/ of your NutriSnap copy and train (see data/my_photos/README.md).\n" +
+    "A dish needs 15+ photos before training uses it.\n\n" + lines.join("\n") + "\n") });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(zipStore(files));
+  a.download = `nutrisnap-my-photos-${new Date().toISOString().slice(0, 10)}.zip`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  $("fix-status").textContent = `Saved ${all.length} photo${all.length > 1 ? "s" : ""} of ${Object.keys(per).length} dish${Object.keys(per).length > 1 ? "es" : ""}.`;
+}
+
+async function renderFixes() {
+  let all = [];
+  try { all = await fixTx("readonly", (st) => st.getAll()); } catch { /* IndexedDB blocked */ }
+  const on = fixOn();
+  $("fix-on").checked = on;
+  $("fix-tools").hidden = !on && !all.length;
+  const dishes = new Set(all.map((r) => r.k)).size;
+  $("fix-count").textContent = all.length
+    ? `${all.length} photo${all.length > 1 ? "s" : ""} of ${dishes} dish${dishes > 1 ? "es" : ""} kept. A dish needs 15+ photos for training.`
+    : "No photos yet: they're kept from your next correction.";
+}
+
+$("fix-on").addEventListener("change", (e) => {
+  try { localStorage.setItem(FIX_ON, e.target.checked ? "1" : "0"); } catch { /* blocked */ }
+  renderFixes();
+});
+$("fix-export").addEventListener("click", () => fixExport().catch(() => { $("fix-status").textContent = "Couldn't build the zip."; }));
+$("fix-clear").addEventListener("click", async () => {
+  if (!confirm("Delete the kept photos? The fingerprints NutriSnap learned stay.")) return;
+  try { await fixTx("readwrite", (st) => st.clear()); } catch { /* ignore */ }
+  $("fix-status").textContent = "";
+  renderFixes();
+});
+renderFixes();

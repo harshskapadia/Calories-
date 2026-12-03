@@ -297,6 +297,15 @@ function renderTop3(top, ms) {
       `Try <b>🌍 Identify anything</b> below, tap the right dish, or <b>search any food</b>.`
     : `🤔 <b>This might be a dish I don't know yet.</b> It looks most like ${escapeHtml(state.meta.display_names[top[0][1]])}, ` +
       `but the photo doesn't match my examples well. Check with <b>🌍 Identify anything</b> below, or search.`;
+  // close call (2nd guess >= 20%, ~4% of photos): offer it as one tap. On test photos that 2nd guess is right 36% of the time
+  const close = $("close"), [p2, i2] = top[1] || [0, -1];
+  close.hidden = unsure || state.unknownish || p2 < 0.2;
+  if (!close.hidden) {
+    const n2 = escapeHtml(state.meta.display_names[i2]);
+    close.dataset.key = state.meta.classes[i2];
+    close.innerHTML = `<span>Close call: it could also be <b>${n2}</b> (${(p2 * 100).toFixed(0)}%).</span>
+      <button type="button" class="btn ghost small-btn">It's ${n2}</button>`;
+  }
   $("timing").textContent = `Recognised on this device in ${ms} ms.`;
   $("results").hidden = false;
 }
@@ -592,6 +601,13 @@ function wire() {
     if (!document.activeElement || !document.activeElement.matches("input, textarea, select")) document.body.classList.remove("typing");
   }, 50));
   $("more-btn").addEventListener("click", () => setMore($("more").hidden));
+  $("close").addEventListener("click", (e) => {
+    if (!e.target.closest("button")) return;
+    const key = $("close").dataset.key;
+    $("close").hidden = true;
+    selectFood(key);
+    if (typeof learnRemember === "function") learnRemember(key);
+  });
   for (const id of ["camera", "file"]) {
     $(id).addEventListener("change", (e) => { const f = e.target.files[0]; if (f) analyze(f); e.target.value = ""; });
   }

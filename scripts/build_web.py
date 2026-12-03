@@ -143,7 +143,10 @@ def main() -> None:
     foods_path = DOCS / "data" / "foods.json"
     if foods_path.exists():
         have = {r[0] for r in foods}
-        foods += [r for r in json.loads(foods_path.read_text(encoding="utf-8")) if r[0].startswith("wd_") and r[0] not in have]
+        from src.nutrition import nice_name
+
+        foods += [[r[0], nice_name(r[1]), *r[2:]] for r in json.loads(foods_path.read_text(encoding="utf-8"))
+                  if r[0].startswith("wd_") and r[0] not in have]
     foods_path.write_text(json.dumps(foods, separators=(",", ":")), encoding="utf-8")
     print(f"foods.json: {len(foods)} foods")
     if (DOCS / "data" / "micros.json").exists():

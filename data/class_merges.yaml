@@ -35,6 +35,14 @@ merge:
   wd_Q13434162: yaprak_sarma          # sarma -> Yaprak Sarma (stuffed leaves, same recipe values)
   wd_Q135980010: wd_Q5367573          # minced meat pie -> meat pie
   wd_Q891358: wd_Q70125               # pastéis de bacalhau -> croquette (a cod croquette; v7 confused them most)
+  # v8 review: the same dish, near-identical nutrition, and the pair v8 confused most (results/multi_world_v8_convnext_tiny)
+  filet_mignon: steak                 # a steak cut (196 vs 229 kcal/100 g); 61 test mix-ups
+  beignets: donuts                    # fried dough (417 vs 426 kcal)
+  momos: dumplings                    # same recipe values
+  wd_Q2307239: egg_tart               # custard tart -> egg tart (same values)
+  wd_Q6434112: wd_Q6497852            # kotlet schabowy -> Wiener schnitzel (both breaded cutlets, same values)
+  wd_Q5615325: wd_Q2431975            # gui -> yakiniku (grilled meat, same values)
+  wd_Q16836245: fried_chicken         # ayam goreng = Indonesian fried chicken (289 vs 251 kcal)
 # never predicted, and left out of training: a Wikipedia list page's photo category, and Commons groups that are vague
 # collections rather than one dish, or that the v5 model got (almost) never right (recall or precision under 25%)
 drop:
@@ -63,3 +71,6 @@ drop:
   - wd_Q481774      # amuse-bouche
   - wd_Q7323065     # rice and curry
   - wd_Q32841224    # Pâté Hénaff (a canned brand: photos of tins; the barcode scanner covers it)
+  # v8 review: few photos (41-52), right under 40% of the time and usually wrong when guessed; still searchable
+  - wd_Q12497220    # masam keueueng
+  - wd_Q15121455    # garlic soup

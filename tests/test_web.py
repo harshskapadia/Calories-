@@ -224,6 +224,9 @@ def test_learns_from_you() -> None:
     assert 'id="fix-on"' in html and 'id="fix-export"' in html and "fixKeep(key)" in js and "function zipStore" in js
     assert 'getItem(FIX_ON) === "1"' in js and "[${r.k}]" in js
     assert "nutrisnap-fixes" in (DOCS / "backup.js").read_text(encoding="utf-8")  # "Delete all my data" removes them
+    js_app = (DOCS / "app.js").read_text(encoding="utf-8")
+    comb = js_app[js_app.index("function combineProbs"):js_app.index("async function toTensor")]
+    assert comb.index("m.helper.idx.forEach") < comb.index("of m.mergeIdx")  # the helper can't revive a merged dish
     assert 'id="close"' in html and "p2 < 0.2" in (DOCS / "app.js").read_text(encoding="utf-8")  # close call: one tap
     for f in ("app.js", "openvocab.js", "plate.js"):  # every way of correcting a photo is remembered
         assert "learnRemember(" in (DOCS / f).read_text(encoding="utf-8"), f

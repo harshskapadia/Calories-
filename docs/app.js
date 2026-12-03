@@ -143,12 +143,13 @@ function dishCount() {
 function combineProbs(p, helperProbs) {
   const m = state.meta, out = Float64Array.from(p);
   for (const k of m.dropIdx) out[k] = 0;
-  for (const [a, b] of m.mergeIdx) { out[b] += out[a]; out[a] = 0; }
   if (helperProbs && m.helper) {
     let mass = 0;
     for (const j of m.helper.idx) mass += out[j];
     m.helper.idx.forEach((j, i) => { out[j] = 0.5 * out[j] + 0.5 * mass * helperProbs[i]; });
   }
+  // after the helper, which also knows some merged dishes (Food-101's filet mignon, beignets): fold them into the parent
+  for (const [a, b] of m.mergeIdx) { out[b] += out[a]; out[a] = 0; }
   const s = out.reduce((a, b) => a + b, 0) || 1;
   return Array.from(out, (v) => v / s);
 }

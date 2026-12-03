@@ -1,0 +1,41 @@
+# v9: v8 trained with the v8-review merges and drops of data/class_merges.yaml (filet mignon -> steak, beignets ->
+# donuts, momos -> dumplings and 4 more; 2 dishes with too few photos dropped: 416 -> 407 dishes), plus your own photos
+# from the app's "Export my corrections" (unzip into data/my_photos/). The app already applies the merges to v8, so
+# train this when you have new photos: on its own the merges add ~0.3 points. Warm start from v8, v8's split kept.
+# ~1-1.5 h on an RTX 3050 Ti.
+experiment: multi_world_v9_convnext_tiny
+data:
+  name: multiworld9
+  keep_splits_from: multiworld8     # photos v8 trained on never land in the v9 test set (warm start from v8)
+  sources: [food101, indian43, indianfoods15, cafsd, frcitems, turkish25, mmfood, commons, my_photos]   # see data/sources.yaml
+  short_side: 336                   # >= the 329 px the 288 px centre crop is taken from
+  num_classes: null
+  val_frac: 0.1
+  seed: 42
+model:
+  backbone: convnext_tiny
+  pretrained: false                 # weights come from init_from
+  init_from: app/model/nutrisnap.pt # v8
+  drop_rate: 0.2
+train:
+  img_size: 288
+  epochs: 4
+  batch_size: 10                    # 288 px needs ~1.65x the memory per photo: 10 fits where 16 did at 224 px (4 GB GPU)
+  lr: 5.0e-5                        # a short fine-tune of v8 at the same resolution
+  weight_decay: 0.05
+  label_smoothing: 0.1
+  warmup_epochs: 1
+  freeze_backbone_epochs: 0
+  amp: true
+  patience: 3
+  num_workers: 2
+  balanced_sampling: true
+  samples_per_epoch: 100000
+  freeze_stages: 1
+  channels_last: true
+  seed: 42
+augment:
+  phone_aug: true
+  randaugment: true
+  color_jitter: 0.25
+  random_erasing: 0.25

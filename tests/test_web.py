@@ -226,7 +226,8 @@ def test_learns_from_you() -> None:
     assert "nutrisnap-fixes" in (DOCS / "backup.js").read_text(encoding="utf-8")  # "Delete all my data" removes them
     js_app = (DOCS / "app.js").read_text(encoding="utf-8")
     comb = js_app[js_app.index("function combineProbs"):js_app.index("async function toTensor")]
-    assert comb.index("m.helper.idx.forEach") < comb.index("of m.mergeIdx")  # the helper can't revive a merged dish
+    assert comb.index("m.helper.idx.forEach") < comb.index("of m.mergeIdx")
+    assert "m.helper.parent" in js_app  # a helper dish merged away in the main model counts for its parent  # the helper can't revive a merged dish
     assert 'id="close"' in html and "p2 < 0.2" in (DOCS / "app.js").read_text(encoding="utf-8")  # close call: one tap
     for f in ("app.js", "openvocab.js", "plate.js"):  # every way of correcting a photo is remembered
         assert "learnRemember(" in (DOCS / f).read_text(encoding="utf-8"), f
@@ -377,3 +378,20 @@ def test_android_navigation_and_shortcuts() -> None:
     assert urls == {"./?go=snap", "./?go=day", "./?go=barcode"} and all(f'"{u.split("=")[1]}"' in app for u in urls - {"./?go=snap"})
     css = (DOCS / "style.css").read_text(encoding="utf-8")
     assert ".tabs, .tabs.has-pill { position: fixed; }" in css and "env(safe-area-inset-bottom)" in css
+
+
+def test_helper_survives_merges() -> None:
+    """v9 merged filet mignon into steak: the v4 helper (which still knows filet mignon) must stay, pointing at steak."""
+    import sys
+
+    import yaml
+
+    sys.path.insert(0, str(DOCS.parent / "scripts"))
+    from build_web import helper_parents
+
+    meta = json.loads((DOCS / "model" / "meta.json").read_text(encoding="utf-8"))
+    merge = yaml.safe_load((DOCS.parent / "data" / "class_merges.yaml").read_text(encoding="utf-8"))["merge"]
+    v9 = set(meta["classes"]) - set(merge) - set(meta["drop"])
+    par = helper_parents(meta["helper"]["classes"], v9, merge)
+    assert par == {"beignets": "donuts", "filet_mignon": "steak", "momos": "dumplings"}
+    assert all(k in v9 or k in par for k in meta["helper"]["classes"])

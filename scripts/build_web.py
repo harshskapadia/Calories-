@@ -85,6 +85,19 @@ def build_foods(dish_classes: list[str]) -> list[list]:
     return rows
 
 
+def helper_parents(helper_classes: list[str], cls: set[str], merge: dict[str, str]) -> dict[str, str]:
+    """Helper-model dishes the main model no longer has because they were merged -> the main-model dish they count for."""
+    out = {}
+    for k in helper_classes:
+        p, seen = k, set()
+        while p not in cls and p in merge and p not in seen:
+            seen.add(p)
+            p = merge[p]
+        if k not in cls and p in cls:
+            out[k] = p
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--checkpoint", type=Path, default=ROOT / "app" / "model" / "nutrisnap.pt")
@@ -124,10 +137,15 @@ def main() -> None:
         # the helper has its own input size (v4: 224 px); the app prepares a second image for it when the main differs
         helper.setdefault("img_size", 224)
         helper.setdefault("resize", 256)
-    if helper and set(helper["classes"]) <= cls and (DOCS / "model" / helper["file"]).exists() and not args.no_helper:
+    if helper:
+        # a helper dish that the new model has merged into another (v9: filet mignon -> steak) counts for its parent
+        helper["parent"] = helper_parents(helper["classes"], cls, merges.get("merge") or {})
+    if helper and all(k in cls or k in helper["parent"] for k in helper["classes"]) \
+            and (DOCS / "model" / helper["file"]).exists() and not args.no_helper:
         meta["helper"] = helper
     elif helper and not args.no_helper:
-        print(f"helper model left out: {sorted(set(helper['classes']) - cls)[:5]} are not dishes of the new model")
+        print(f"helper model left out: {sorted(set(helper['classes']) - cls - set(helper['parent']))[:5]} "
+              "are not dishes of the new model")
     # the "dish I don't know" threshold belongs to one model: a new model needs scripts/calibrate_unknown.py
     if old.exists() and json.loads(old.read_text(encoding="utf-8")).get("classes") == meta["classes"] and \
             json.loads(old.read_text(encoding="utf-8")).get("temperature") == meta["temperature"]:

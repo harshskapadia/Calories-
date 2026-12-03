@@ -129,7 +129,8 @@ function prepareMeta(m) {
   const idx = new Map(m.classes.map((k, i) => [k, i]));
   m.mergeIdx = Object.entries(m.merge || {}).filter(([a, b]) => idx.has(a) && idx.has(b)).map(([a, b]) => [idx.get(a), idx.get(b)]);
   m.dropIdx = (m.drop || []).filter((k) => idx.has(k)).map((k) => idx.get(k));
-  if (m.helper) m.helper.idx = m.helper.classes.map((k) => idx.get(k));
+  // a helper dish the main model merged away (v9: filet mignon) counts for its parent (steak)
+  if (m.helper) m.helper.idx = m.helper.classes.map((k) => idx.get(k) ?? idx.get((m.helper.parent || {})[k]));
 }
 
 /** Distinct dishes the model can name (merged duplicates and dropped classes don't count). */
@@ -144,9 +145,11 @@ function combineProbs(p, helperProbs) {
   const m = state.meta, out = Float64Array.from(p);
   for (const k of m.dropIdx) out[k] = 0;
   if (helperProbs && m.helper) {
+    const hp = new Map(); // main-model dish -> helper probability (two helper dishes can share one parent)
+    m.helper.idx.forEach((j, i) => { if (j !== undefined) hp.set(j, (hp.get(j) || 0) + helperProbs[i]); });
     let mass = 0;
-    for (const j of m.helper.idx) mass += out[j];
-    m.helper.idx.forEach((j, i) => { out[j] = 0.5 * out[j] + 0.5 * mass * helperProbs[i]; });
+    for (const j of hp.keys()) mass += out[j];
+    for (const [j, q] of hp) out[j] = 0.5 * out[j] + 0.5 * mass * q;
   }
   // after the helper, which also knows some merged dishes (Food-101's filet mignon, beignets): fold them into the parent
   for (const [a, b] of m.mergeIdx) { out[b] += out[a]; out[a] = 0; }

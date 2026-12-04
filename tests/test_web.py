@@ -395,3 +395,25 @@ def test_helper_survives_merges() -> None:
     par = helper_parents(meta["helper"]["classes"], v9, merge)
     assert par == {"beignets": "donuts", "filet_mignon": "steak", "momos": "dumplings"}
     assert all(k in v9 or k in par for k in meta["helper"]["classes"])
+
+
+def test_past_days() -> None:
+    """My day can open a past day (‹ › or a bar of the week chart) and everything added goes to that day."""
+    js = (DOCS / "diary.js").read_text(encoding="utf-8")
+    html = _page("index.html")
+    assert 'id="day-prev"' in html and 'id="day-next"' in html and 'id="day-back"' in html
+    assert "const logDay = " in js and "log[d] = [...(log[d] || [])" in js and "d = logDay()" in js
+    assert 'data-day="${k}"' in js and "visibilitychange" in js  # bars open a day; coming back later starts at today
+    assert "loadLog(), d = today(), items" not in js  # nothing reads or edits only today's log any more
+
+
+def test_accessibility_and_offline_fixes() -> None:
+    """axe-core (WCAG 2.2 AA) found no issues after these; offline, the network-only features say so at once."""
+    css = (DOCS / "style.css").read_text(encoding="utf-8")
+    html = _page("index.html")
+    drop = html[html.index('<div id="drop"'):html.index('<div class="actions">')]
+    assert 'id="photo-clear"' not in drop  # no button inside the photo button
+    for old in ("#d0567f;", "#2b9a66;", "#c98a1a;"):  # text colours under 4.5:1 on white (borders only need 3:1)
+        assert not re.search(r"(?<![\w-])color: " + old, css), old
+    assert "if (!navigator.onLine) throw" in (DOCS / "products.js").read_text(encoding="utf-8")
+    assert "You're offline. Identify anything" in (DOCS / "openvocab.js").read_text(encoding="utf-8")

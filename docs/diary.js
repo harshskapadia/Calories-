@@ -27,6 +27,44 @@ function store(key, value) {
 
 const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
 const kfmt = (n) => Math.round(n).toLocaleString();
+const DAY_BACK = 365; // how far back ‹ goes
+
+/** The day "My day" shows and adds to: today, or a past day picked with ‹ › (to log a forgotten meal or fix one). */
+const logDay = () => (diary.day && diary.day < today() ? diary.day : today());
+const viewingToday = () => logDay() === today();
+const shiftDay = (d, n) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toLocaleDateString("en-CA"); };
+/** "today", "yesterday" or "Tue 2 Dec" (for sentences); cap=true capitalises. */
+function dayName(d = logDay(), cap = false) {
+  const n = d === today() ? "today" : d === shiftDay(today(), -1) ? "yesterday"
+    : new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  return cap ? n[0].toUpperCase() + n.slice(1) : n;
+}
+
+function setDay(d) {
+  diary.day = d >= today() ? null : d;
+  diary.editing = null;
+  renderToday();
+}
+
+/** Every "Add to …" button and the past-day note follow the day being viewed. */
+function renderDayLabels() {
+  const n = dayName(), past = !viewingToday();
+  const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
+  set("add-today", `➕ Add to ${n}`);
+  set("ql-add", `Add to ${n}`);
+  set("plate-add", `➕ Add whole plate to ${n}`);
+  set("log-clear", past ? `Clear ${n}` : "Clear today");
+  // heading: Today / Yesterday / the weekday this week / "Earlier"; the full date sits beside it
+  const ago = Math.round((new Date(`${today()}T12:00:00`) - new Date(`${logDay()}T12:00:00`)) / 864e5);
+  set("day-h", ago < 2 ? dayName(logDay(), true) : ago < 7
+    ? new Date(`${logDay()}T12:00:00`).toLocaleDateString(undefined, { weekday: "long" }) : "Earlier");
+  $("log-empty").innerHTML = `Nothing logged ${past ? `for ${n}` : "yet"}. Snap a meal, scan a product or search a food, then tap <b>Add to ${escapeHtml(n)}</b>.`;
+  $("day-back").hidden = !past;
+  $("day-next").disabled = !past;
+  $("day-prev").disabled = logDay() <= shiftDay(today(), -DAY_BACK);
+  document.querySelector(".ideas-wrap").hidden = past; // ideas are about what is left of today
+  document.querySelector(".streak-row").hidden = past; // so is the streak
+}
 
 /* Pure calculation; returns null while the inputs are incomplete or out of range. */
 function calorieTarget(p) {
@@ -166,7 +204,7 @@ function microsFor(food, grams) {
 
 function addEntries(entries) {
   if (typeof haptic === "function") haptic();
-  const log = loadLog(), d = today();
+  const log = loadLog(), d = logDay();
   log[d] = [...(log[d] || []), ...entries.map((e) => ({ meal: mealAt(), ...e, t: Date.now() }))];
   saveLog(log);
   renderToday();
@@ -192,6 +230,7 @@ function flash(text) {
 
 function addedMessage(eaten) {
   const t = diary.target;
+  if (!viewingToday()) return `Added to ${dayName()}. ${kfmt(eaten)} kcal that day. <button type="button" class="linkish" data-goto-day>See it</button>`;
   if (!t) return `Added. ${kfmt(eaten)} kcal today. <button type="button" class="linkish" data-open-settings="target">Set your daily target</button>`;
   const left = t.target - eaten;
   return left >= 0 ? `Added. <b>${kfmt(left)} kcal left</b> today (${kfmt(eaten)} of ${kfmt(t.target)}). <button type="button" class="linkish" data-goto-day>See my day</button>`
@@ -199,10 +238,14 @@ function addedMessage(eaten) {
 }
 
 function renderToday() {
-  const log = loadLog(), d = today(), items = log[d] || [];
+  const log = loadLog(), d = logDay(), items = log[d] || [];
   const sum = items.reduce((s, e) => ({ kcal: s.kcal + e.kcal, p: s.p + e.p, c: s.c + e.c, f: s.f + e.f }), { kcal: 0, p: 0, c: 0, f: 0 });
   const t = diary.target;
-  $("today-date").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });
+  const old = (new Date(`${today()}T12:00:00`) - new Date(`${d}T12:00:00`)) / 864e5 >= 7; // the heading then says "Earlier"
+  $("today-date").textContent = new Date(`${d}T12:00:00`).toLocaleDateString(undefined,
+    old ? { weekday: "short", day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short" });
+  $("ring").setAttribute("aria-label", `Calories eaten ${dayName()} versus target`);
+  renderDayLabels();
   $("t-eaten").textContent = `${kfmt(sum.kcal)} kcal`;
   $("t-target").textContent = t ? `${kfmt(t.target)} kcal` : "not set yet";
   $("t-p").textContent = `${kfmt(sum.p)} g`; $("t-c").textContent = `${kfmt(sum.c)} g`; $("t-f").textContent = `${kfmt(sum.f)} g`;
@@ -236,8 +279,9 @@ function renderToday() {
   const totals = days.map((x) => (log[x.toLocaleDateString("en-CA")] || []).reduce((s, e) => s + e.kcal, 0));
   const max = Math.max(t ? t.target * 1.25 : 0, ...totals, 1);
   const bars = days.map((x, i) => {
-    const over = t && totals[i] > t.target;
-    return `<span class="wk-bar${over ? " over" : ""}" style="height:${(totals[i] / max) * 100}%" title="${kfmt(totals[i])} kcal"></span>`;
+    const over = t && totals[i] > t.target, k = x.toLocaleDateString("en-CA");
+    return `<button type="button" class="wk-col${k === d ? " sel" : ""}" data-day="${k}" aria-label="${escapeHtml(dayName(k, true))}: ${kfmt(totals[i])} kcal">` +
+      `<span class="wk-bar${over ? " over" : ""}" style="height:${(totals[i] / max) * 100}%"></span></button>`;
   }).join("");
   const line = t ? `<span class="wk-line" style="bottom:${(t.target / max) * 100}%"></span>` : "";
   const labels = days.map((x) => `<span>${x.toLocaleDateString(undefined, { weekday: "narrow" })}</span>`).join("");
@@ -367,7 +411,7 @@ function renderRecent() {
   // a meal eaten yesterday that isn't logged yet today: one tap copies the whole meal
   const y = new Date(); y.setDate(y.getDate() - 1);
   const yItems = log[y.toLocaleDateString("en-CA")] || [], tItems = log[today()] || [];
-  diary.copy = MEALS.map(([id, label]) => ({ id, label, items: yItems.filter((e) => mealOf(e) === id) }))
+  diary.copy = !viewingToday() ? [] : MEALS.map(([id, label]) => ({ id, label, items: yItems.filter((e) => mealOf(e) === id) }))
     .filter((m) => m.items.length && !tItems.some((e) => mealOf(e) === m.id));
   diary.recent = [...favs.map((f) => ({ ...f, fav: true })), ...recent].slice(0, 12);
   $("recent-wrap").hidden = !diary.recent.length && !diary.copy.length;
@@ -438,7 +482,7 @@ function renderDay() { renderTarget(); }
     addEntries([pickEntry(diary.recent[Number(b.dataset.recent)])]);
   });
   $("log").addEventListener("click", (e) => {
-    const log = loadLog(), d = today(), items = log[d] || [];
+    const log = loadLog(), d = logDay(), items = log[d] || [];
     const ed = e.target.closest("[data-edit]");
     if (ed) {
       const i = Number(ed.dataset.edit);
@@ -499,10 +543,20 @@ function renderDay() { renderTarget(); }
     if (e.key === "Enter" && e.target.id === "le-amount") e.target.closest(".log-edit").querySelector("[data-save]").click();
     if (e.key === "Escape" && diary.editing != null) { diary.editing = null; renderToday(); }
   });
+  $("day-prev").addEventListener("click", () => setDay(shiftDay(logDay(), -1)));
+  $("day-next").addEventListener("click", () => setDay(shiftDay(logDay(), 1)));
+  $("day-today").addEventListener("click", () => setDay(today()));
+  $("week").addEventListener("click", (e) => { const b = e.target.closest("[data-day]"); if (b) setDay(b.dataset.day); });
+  // coming back to the app later starts at today again, so a past day is never filled by mistake
+  let hiddenAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (diary.day && Date.now() - hiddenAt > 10 * 60e3) setDay(today());
+  });
   $("log-clear").addEventListener("click", () => {
-    if (!confirm("Remove everything logged today?")) return;
+    if (!confirm(`Remove everything logged ${dayName() === "today" || dayName() === "yesterday" ? dayName() : `on ${dayName()}`}?`)) return;
     const log = loadLog();
-    delete log[today()];
+    delete log[logDay()];
     saveLog(log);
     renderToday();
   });

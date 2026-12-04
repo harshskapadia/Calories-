@@ -86,7 +86,9 @@ async function identifyAnything() {
     $("ov-status").textContent = `Best matches among ${pool} (${Math.round(performance.now() - t0)} ms). Tap the right one.`;
   } catch (err) {
     console.error(err);
-    $("ov-status").textContent = `Couldn't run the open-vocabulary model: ${err.message}`;
+    $("ov-status").textContent = !navigator.onLine
+      ? "You're offline. Identify anything needs a one-time download (~110 MB); after that it works offline too."
+      : `Couldn't run the open-vocabulary model: ${err.message}`;
   } finally {
     $("ov-btn").disabled = false;
   }

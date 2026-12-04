@@ -72,6 +72,7 @@ function pStatus(t) { $("prod-status").textContent = t; }
 async function getJson(url, tries = 3) {
   let last;
   for (let i = 0; i < tries; i++) {
+    if (!navigator.onLine) throw new Error("offline"); // no point retrying: say so at once
     try {
       const r = await fetch(url);
       if (r.ok) return await r.json();

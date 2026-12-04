@@ -265,7 +265,7 @@ function logServing(r) {
     fb: f.micros[0] * k, sg: f.micros[1] * k, sf: f.micros[2] * k, na: f.micros[3] * k }]);
   const t = diary.target;
   $("rc-flash").innerHTML = `Logged a serving of ${escapeHtml(r.name)} (${kfmt(f.kcal * k)} kcal). ` +
-    (t ? `${kfmt(Math.max(0, t.target - eaten))} kcal left today.` : `${kfmt(eaten)} kcal today.`);
+    (!viewingToday() ? `Added to ${dayName()}.` : t ? `${kfmt(Math.max(0, t.target - eaten))} kcal left today.` : `${kfmt(eaten)} kcal today.`);
 }
 
 // ---------------------------------------------------------------- wiring

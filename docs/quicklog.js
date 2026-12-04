@@ -185,7 +185,7 @@ function qlRun() {
     ql.items = [];
     $("ql-text").value = "";
     qlRender();
-    $("ql-status").textContent = `Added ${entries.length} food${entries.length > 1 ? "s" : ""} to today.`;
+    $("ql-status").textContent = `Added ${entries.length} food${entries.length > 1 ? "s" : ""} to ${dayName()}.`;
     setTimeout(() => { $("ql-status").textContent = ""; }, 4000);
   });
   // voice: the browser's speech recognition, where available (Chrome/Edge/Safari)

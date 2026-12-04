@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="NutriSnap">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="preload" href="fonts/archivo-wdth.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=6d7cd93ae2">
+  <link rel="stylesheet" href="style.css?v=1b1da1cee9">
 </head>
 <body>
   <header class="topbar">
@@ -48,14 +48,16 @@
 
     <!-- Meal photo -->
     <section id="panel-meal" class="card capture" role="tabpanel" aria-labelledby="tab-meal">
+      <div class="drop-wrap"><!-- the remove button sits beside the photo area, not inside it (no button inside a button) -->
+      <button id="photo-clear" type="button" class="photo-clear" aria-label="Remove photo" title="Remove photo" hidden>✕</button>
       <div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose or drop a meal photo">
         <img id="preview" alt="Your meal" hidden>
-        <button id="photo-clear" type="button" class="photo-clear" aria-label="Remove photo" title="Remove photo" hidden>✕</button>
         <div id="drop-hint" class="drop-hint">
           <div class="drop-icon" aria-hidden="true">📸</div>
           <div class="drop-title">Add a photo of your meal</div>
           <div class="muted small">One dish per photo works best.</div>
         </div>
+      </div>
       </div>
       <div class="actions">
         <label class="btn primary">Take photo
@@ -200,7 +202,12 @@
         <button type="button" class="btn primary wide" data-open-settings="target">Set my target</button>
       </div>
       <div id="today" class="card">
-        <div class="card-head"><h2>Today</h2><span class="muted small" id="today-date"></span></div>
+        <div class="card-head day-head"><h2 id="day-h">Today</h2>
+          <div class="day-nav"><button id="day-prev" type="button" class="icon-btn day-arrow" aria-label="Previous day">‹</button>
+            <span class="muted small" id="today-date"></span>
+            <button id="day-next" type="button" class="icon-btn day-arrow" aria-label="Next day" disabled>›</button></div></div>
+        <p id="day-back" class="day-back small" hidden>A past day: food you add now goes here.
+          <button id="day-today" type="button" class="linkish">Back to today</button></p>
         <div class="streak-row"><span id="streak" class="streak" hidden></span><span id="streak-cheer" class="small" role="status" aria-live="polite"></span></div>
         <div class="ql">
           <label class="mini-h" for="ql-text">✍️ Type or say what you ate</label>
@@ -234,7 +241,7 @@
           </div>
         </div>
         <ul id="log" class="list log"></ul>
-        <p id="log-empty" class="muted small">Nothing logged yet. Snap a meal, scan a product or search a food, then tap <b>Add to today</b>.</p>
+        <p id="log-empty" class="muted small">Nothing logged. Snap a meal, scan a product or search a food, then tap <b>Add to today</b>.</p>
         <p id="log-hint" class="muted small" hidden>Tap a food to change its amount or meal, or add it to your favourites.</p>
         <div id="recent-wrap" class="recent-wrap" hidden><div class="mini-h">⚡ Quick add</div><div id="recent" class="chips"></div></div>
         <details class="fold ideas-wrap"><summary>💡 What can I still eat?</summary><div id="ideas"></div></details>
@@ -572,16 +579,16 @@
 
   <script src="ort/ort.wasm.min.js"></script>
   <script src="app.js?v=89754b8471"></script>
-  <script src="products.js?v=5c2fdfff6c"></script>
-  <script src="openvocab.js?v=1d19f433c1"></script>
+  <script src="products.js?v=e5ca09a42f"></script>
+  <script src="openvocab.js?v=120121e28d"></script>
   <script src="plate.js?v=f75ede5795"></script>
-  <script src="diary.js?v=5c6efe06cc"></script>
+  <script src="diary.js?v=cdecc65b5d"></script>
   <script src="learn.js?v=2ea2bc66d9"></script>
-  <script src="quicklog.js?v=824cda88c3"></script>
+  <script src="quicklog.js?v=aa93a584cd"></script>
   <script src="weight.js?v=804c49732f"></script>
   <script src="backup.js?v=25515281fa"></script>
   <script src="report.js?v=60299acc57"></script>
-  <script src="recipes.js?v=336f182ad5"></script>
+  <script src="recipes.js?v=1278b16bb5"></script>
   <script src="labelscan.js?v=39bc039976"></script>
   <script src="water.js?v=44960c67f5"></script>
   <script src="tour.js?v=5371f31c21"></script>

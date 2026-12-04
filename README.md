@@ -734,6 +734,21 @@ Three levels, from most to least reliable:
    factor (≈ thickness × density: deep soups 4.0, cakes 3.0, flat foods 0.9, salads 0.6, default 1.5).
    This step is tested on synthetic scenes; on real photos it's a rough estimate (no depth information).
 
+**Measured on weighed food (Nutrition5k).** 506 overhead photos of weighed cafeteria plates (Google's Nutrition5k test
+split, CC BY 4.0), run through the web app's own code (`scripts/eval_nutrition5k.js`, `scripts/score_nutrition5k.py`,
+full tables in `results/nutrition5k/metrics.md`):
+
+| calories from one photo | median error | within ±25% |
+|---|---|---|
+| no photo: always the median plate | 65% | 11% |
+| Snap: dish model + standard serving | 63% | 18% |
+| **Calories from the photo** (CLIP head + similar meals) | **49%** | **31%** |
+| Split the plate (segmentation + area) | 64% | 17% (52% too low) |
+
+Single-photo portions are hard: errors come mostly from *which* foods (a cafeteria plate of several small items), not
+the area-to-grams factor, which barely helped when tuned (64% → 59–62%) and is kept as is because phone photos are
+framed closer than this fixed rig. That is why every amount stays editable and the app remembers your usual portions.
+
 ## Run on your own GPU (recommended)
 
 Tested path: an NVIDIA GPU with ≥ 6 GB VRAM (e.g. a gaming laptop), Windows or Linux, Python 3.11, ~15 GB free disk.

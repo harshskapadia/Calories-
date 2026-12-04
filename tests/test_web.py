@@ -417,3 +417,20 @@ def test_accessibility_and_offline_fixes() -> None:
         assert not re.search(r"(?<![\w-])color: " + old, css), old
     assert "if (!navigator.onLine) throw" in (DOCS / "products.js").read_text(encoding="utf-8")
     assert "You're offline. Identify anything" in (DOCS / "openvocab.js").read_text(encoding="utf-8")
+
+
+def test_nutrition5k_benchmark_matches_the_app() -> None:
+    """The portion benchmark recomputes Split-the-plate grams for other area factors: at the app's own factor it must
+    reproduce what the app logged, and the app's constant must be the one the benchmark calls 'app'."""
+    import sys
+
+    sys.path.insert(0, str(DOCS.parent / "scripts"))
+    from score_nutrition5k import plate_at
+
+    assert "const PLATE_K = 800;" in (DOCS / "plate.js").read_text(encoding="utf-8")
+    rows = [json.loads(x) for x in (DOCS.parent / "results" / "nutrition5k" / "test_predictions.jsonl").read_text().splitlines()]
+    rows = [r for r in rows if r["plate"]["items"]][:100]
+    assert len(rows) == 100
+    for r in rows:
+        kcal, g = plate_at(r, 800)
+        assert g == r["plate"]["g"] and abs(kcal - r["plate"]["kcal"]) < 1e-6

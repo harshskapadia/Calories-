@@ -1,55 +1,38 @@
-/* NutriSnap: calm, warm, food-app look. Light + dark. */
-/* NutriSnap: black ink on white paper, borrowed from the printed Nutrition Facts label (heavy rules, condensed black
-   type). Colour only where it carries meaning: macros, plate outlines, scores, Nutri-Score. */
-@font-face {
-  font-family: "Archivo"; font-style: normal; font-display: swap; font-weight: 100 900; font-stretch: 62% 125%;
-  src: url("fonts/archivo-wdth.woff2") format("woff2-variations"), url("fonts/archivo-wdth.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
-    U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Archivo"; font-style: normal; font-display: swap; font-weight: 100 900; font-stretch: 62% 125%;
-  src: url("fonts/archivo-ext-wdth.woff2") format("woff2-variations"), url("fonts/archivo-ext-wdth.woff2") format("woff2");
-  unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
-    U+2C60-2C7F, U+A720-A7FF;
-}
+/* NutriSnap, "Heat glow": calories are energy, so the app glows like it. Deep plum night, with heat running from
+   cool blue through gold and ember to hot pink. Unbounded for numbers and headings, Manrope for reading. */
+@font-face { font-family: "Unbounded"; font-style: normal; font-display: swap; font-weight: 400 900;
+  src: url("fonts/unbounded.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Unbounded"; font-style: normal; font-display: swap; font-weight: 400 900;
+  src: url("fonts/unbounded-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Manrope"; font-style: normal; font-display: swap; font-weight: 400 800;
+  src: url("fonts/manrope.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Manrope"; font-style: normal; font-display: swap; font-weight: 400 800;
+  src: url("fonts/manrope-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 :root {
-  --bg: #ffffff;            /* paper */
-  --surface: #ffffff;
-  --surface-2: #f3f3f3;     /* wash: inputs, soft panels */
-  --ink: #000000;
-  --muted: #5e5e5e;         /* graphite: 6.4:1 on paper */
-  --line: #dadada;          /* hairline */
-  --primary: #000000;
-  --primary-ink: #ffffff;
-  --primary-soft: #ececec;
-  --accent: #000000;
-  --warn-bg: #fff6e3;
-  --warn-line: #efd29c;
-  --protein: #000000;
-  --carbs: #f0a35e;
-  --fat: #e57aa8;
-  --danger: #b8406a; --good: #1e7d52; --okay: #94600c; /* text colours, 5:1+ on white (WCAG AA) */
-  --radius: 18px;
-  --radius-sm: 10px;
+  --bg: #1c1023;            /* plum night */
+  --surface: #251530;       /* cards */
+  --surface-2: #301d3d;     /* inputs, soft panels */
+  --ink: #fbeff5;
+  --muted: #c6adc1;         /* 7:1 on cards */
+  --line: #43294f;
+  --primary: #ff8a4c;       /* ember: links, accents (7:1 on plum) */
+  --primary-ink: #1c1023;   /* text on ember / on the light pill */
+  --primary-soft: #3b2144;
+  --accent: #ff3d8b;
+  --heat: linear-gradient(90deg, #ffc24b, #ff6a3d 45%, #ff3d8b);
+  --heat-btn: linear-gradient(90deg, #ff7a3d, #ff3d8b);
+  --warn-bg: #3a2418;
+  --warn-line: #6e4526;
+  --protein: #6bd3ff;
+  --carbs: #ffc24b;
+  --fat: #ff5c9d;
+  --danger: #ff86b2; --good: #5fe0a2; --okay: #ffc24b;
+  --radius: 24px;
+  --radius-sm: 14px;
   --shadow: none;
-  --font: "Archivo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-display: "Archivo", "Arial Narrow", ui-sans-serif, system-ui, sans-serif;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #000000; --surface: #000000; --surface-2: #141414; --ink: #ffffff; --muted: #a3a3a3; --line: #2e2e2e;
-    --primary: #ffffff; --primary-ink: #000000; --primary-soft: #1f1f1f; --accent: #ffffff;
-    --warn-bg: #2a2416; --warn-line: #5b4b3a; --protein: #ffffff; --carbs: #f0a35e; --fat: #e57aa8; --danger: #e57aa8; --good: #2b9a66; --okay: #c98a1a;
-    --shadow: none; color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #000000; --surface: #000000; --surface-2: #141414; --ink: #ffffff; --muted: #a3a3a3; --line: #2e2e2e;
-  --primary: #ffffff; --primary-ink: #000000; --primary-soft: #1f1f1f; --accent: #ffffff;
-  --warn-bg: #2a2416; --warn-line: #5b4b3a; --protein: #ffffff; --carbs: #f0a35e; --fat: #e57aa8; --danger: #e57aa8; --good: #2b9a66; --okay: #c98a1a;
-  --shadow: none; color-scheme: dark;
+  --font: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: "Unbounded", "Manrope", ui-sans-serif, system-ui, sans-serif;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -433,10 +416,8 @@ body.tour-open { overflow: hidden; }
 
 /* streaks & weekly report */
 .streak-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -4px 0 10px; }
-.streak { font: 600 .88rem var(--font); padding: 5px 12px; border-radius: 999px; background: #ffe9c7; color: #8a4b00; }
+.streak { font: 600 .88rem var(--font); padding: 5px 12px; border-radius: 999px; background: #3a2418; color: #ffc24b; }
 .streak.cold { background: var(--surface-2); color: var(--muted); }
-:root[data-theme="dark"] .streak:not(.cold) { background: #3a2a10; color: #ffcf7a; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .streak:not(.cold) { background: #3a2a10; color: #ffcf7a; } }
 .report-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .tile { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px; display: grid; gap: 2px; min-width: 0; }
 .tile-k { font-size: .75rem; color: var(--muted); }
@@ -875,3 +856,115 @@ input[type="range"] { height: 44px; }
 .wk-col.sel { box-shadow: inset 0 -3px 0 var(--ink); }
 .wk-col.sel .wk-bar { opacity: 1; }
 .wk-col:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 55%, transparent); outline-offset: 2px; }
+
+
+/* ================================================================== Heat glow
+   The one loud thing is the calorie number: huge, in Unbounded, filled with the heat gradient. Everything around it
+   stays quiet plum, so the number is what you see first. */
+html { background: var(--bg); }
+body { background:
+    radial-gradient(110% 55% at 105% -5%, rgba(255, 106, 61, .16), transparent 60%),
+    radial-gradient(90% 45% at -10% 105%, rgba(255, 61, 139, .10), transparent 60%), var(--bg);
+  background-attachment: fixed; }
+h2 { font: 650 1.12rem/1.2 var(--font-display); letter-spacing: -.01em; }
+.topbar { border-bottom-color: color-mix(in srgb, var(--line) 70%, transparent); }
+.brand { font: 800 1.05rem var(--font-display); letter-spacing: -.02em; }
+.privacy, .icon-btn { background: var(--surface-2); border-color: var(--line); }
+.hero h1 { font: 800 clamp(2rem, 9.5vw, 3rem)/1 var(--font-display); letter-spacing: -.035em; max-width: 11ch; }
+@media (max-width: 600px) { .hero h1 { font-size: clamp(1.9rem, 9vw, 2.5rem); } }
+
+.card { background: var(--surface); border-color: color-mix(in srgb, var(--line) 75%, transparent); }
+select, input[type="search"], input[type="number"], .inline input, .ql-row input { background: var(--surface-2); border-color: var(--line); }
+::placeholder { color: color-mix(in srgb, var(--muted) 80%, transparent); }
+
+/* buttons: the main action glows, the rest are quiet pills */
+.btn { border-radius: 999px; font-weight: 700; }
+.btn.primary { background: var(--heat-btn); color: var(--primary-ink); box-shadow: 0 10px 28px -12px rgba(255, 61, 139, .7); }
+.btn.ghost { background: transparent; border-color: var(--line); }
+.btn.soft { background: var(--primary-soft); color: var(--ink); }
+.log li.log-edit .le-actions .btn.primary { background: var(--heat-btn); }
+@media (hover: hover) { .btn.primary:hover { box-shadow: 0 14px 30px -10px rgba(255, 61, 139, .8); } }
+#add-today { box-shadow: 0 0 0 8px var(--surface), 0 14px 34px -10px rgba(255, 61, 139, .75); font-size: 1.05rem; min-height: 56px; }
+
+/* photo area: a dark lightbox, and a warm scan sweeps across while the AI looks */
+.drop { background: var(--surface-2); border-color: var(--line); border-radius: 20px; }
+.drop::after { background: linear-gradient(to bottom, transparent, rgba(255, 194, 75, .0) 25%, rgba(255, 106, 61, .45) 85%, #ff3d8b 100%);
+  mix-blend-mode: screen; }
+.pack-btn { border: 1px solid var(--line); background: var(--surface-2); border-radius: 20px; }
+.pack-ico { background: var(--heat-btn); color: var(--primary-ink); border-radius: 12px; }
+
+/* the answer */
+.top3 li:first-child button { font: 750 1.85rem/1.08 var(--font-display); letter-spacing: -.03em; }
+.top3 li:first-child .pct { color: var(--carbs); }
+.top3 .fill { background: var(--heat); }
+.top3 li { border-color: var(--line); background: var(--surface-2); }
+.more-btn { border-color: var(--line); border-radius: 999px; }
+.plate-dish, .second { background: var(--primary-soft); border-radius: 18px; }
+
+/* nutrition: the calorie number is the hero; the label's heavy rules become thin heat lines */
+.nf { border: 0; border-radius: 0; padding: 0; }
+.nf-title { font: 600 .85rem/1.3 var(--font); color: var(--muted); letter-spacing: 0; }
+.nf-food { font: 700 1.35rem/1.15 var(--font-display); letter-spacing: -.02em; margin: 2px 0 10px; }
+.nf-serving { border-top: 0; font: 600 .95rem var(--font); color: var(--muted); padding: 0 0 10px; }
+.nf-serving b { color: var(--ink); }
+.nf-rule { background: var(--line); border-radius: 99px; }
+.nf-heavy { height: 3px; background: var(--heat); }
+.nf-mid { height: 1px; }
+.nf-cal { flex-direction: column-reverse; align-items: flex-start; gap: 2px; padding: 14px 0 12px; }
+.nf-cal span { font: 600 .95rem var(--font); color: var(--muted); }
+.nf-cal .kcal, #rc-kcal { font: 800 clamp(4.2rem, 22vw, 5.6rem)/.92 var(--font-display); letter-spacing: -.05em;
+  background: var(--heat); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .06em; }
+.nf-rows li { border-bottom-color: var(--line); }
+.nf-k { font-weight: 700; }
+.nf-split { height: 10px; gap: 3px; margin: 14px 0; }
+.nf-split i { border-radius: 99px; }
+.rc-nf .nf-title { font-size: .85rem; }
+
+/* portion and other segmented choices: the chosen one is a lit pill with an ember edge */
+.seg { background: var(--surface-2); border-radius: 999px; }
+.seg button { border-radius: 999px; }
+.seg button.on, .seg .m-pill { background: #4a2d57; color: var(--ink); box-shadow: inset 0 0 0 1.5px rgba(255, 138, 76, .65); }
+.seg.has-pill > button.on { color: var(--ink); box-shadow: none; }
+.grams input[type="range"] { accent-color: #ff6a3d; }
+
+/* bottom bar: a floating pill, the current section lit up */
+.tabs { bottom: calc(10px + env(safe-area-inset-bottom)); width: min(600px, calc(100% - 20px)); padding: 6px; gap: 4px;
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent); border: 1px solid var(--line); border-top: 1px solid var(--line);
+  border-radius: 999px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 16px 40px -14px rgba(0, 0, 0, .7); }
+.tab { border-radius: 999px; min-height: 54px; font: 700 .78rem var(--font); }
+.tab.on, .tabs .m-pill { background: var(--ink); color: var(--primary-ink); border-radius: 999px; }
+body { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+#add-today { bottom: calc(86px + env(safe-area-inset-bottom)); }
+body.typing .tabs, body.tour-open .tabs { transform: translate(-50%, 140%); }
+
+/* my day */
+.ring { background: conic-gradient(#ffc24b 0, #ff6a3d calc(var(--pct) * .6%), #ff3d8b calc(var(--pct) * 1%), var(--surface-2) 0 100%); }
+.ring.over { background: conic-gradient(#ff3d8b 0 100%); }
+.donut-hole { background: var(--surface); }
+.wk-bar { background: linear-gradient(to top, #ff6a3d, #ffc24b); border-radius: 8px 8px 2px 2px; opacity: .95; }
+.wk-bar.over { background: linear-gradient(to top, #ff3d8b, #ff6a3d); }
+.wt-wave, .wt-drop, .wt-mini-fill { fill: var(--protein); }
+.wt-mini.full .wt-mini-glass { stroke: var(--protein); }
+.w-chart .trend { stroke: #ff8a4c; }
+.log .meal-h { background: var(--surface-2); }
+.tile { background: var(--surface-2); border-color: transparent; }
+.tile b { font-weight: 700; letter-spacing: -.02em; }
+.chip { background: var(--surface-2); border-color: var(--line); }
+.day-arrow { background: var(--surface-2); }
+
+/* big numbers elsewhere use the display face too */
+.wt-big, .rc-yield b, .settings-head h2, .rc-name, .rc-row-name { font-family: var(--font-display); letter-spacing: -.03em; }
+.wt-big { font-weight: 800; font-size: 2.5rem; }
+.settings-head h2 { font-weight: 800; font-size: 1.7rem; }
+.rc-name { font-weight: 800; font-size: 1.8rem; border-bottom-color: var(--line); }
+.rc-name::placeholder { color: color-mix(in srgb, var(--muted) 55%, transparent); }
+.rc-row-name { font-weight: 700; font-size: 1.05rem; }
+.rc-ings { border-top-color: var(--line); }
+
+/* first-run tour */
+.tour { background: rgba(14, 7, 18, .72); }
+.tour-card { background: var(--surface); border-color: var(--line); }
+.tour-title { font-weight: 750; letter-spacing: -.02em; }
+.tour-dots i.on { background: var(--heat); }
+.seg.has-pill > button.on { background: transparent; }
+@media (max-width: 420px) { .backup-actions { grid-template-columns: 1fr; } }

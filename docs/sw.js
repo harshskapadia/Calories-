@@ -5,7 +5,7 @@
    - Core model + food data are precached at install so photo recognition works offline after the first visit.
    - The optional "Identify anything" and "Whole plate" files are cached the first time they are downloaded.
    - Cross-origin requests (Open Food Facts) always go to the network. */
-const SHELL_VERSION = "shell-12908e733a";
+const SHELL_VERSION = "shell-7098e0543d";
 const ASSET_VERSION = "assets-16dec3b536"; // = hash of docs/model + docs/ort contents (tests/test_web.py checks it)
 const SHELL = SHELL_VERSION, ASSETS = ASSET_VERSION;
 // the current CSS/JS, exactly as the pages link them (written by scripts/stamp_sw.py)

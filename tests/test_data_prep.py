@@ -229,3 +229,61 @@ def test_flickr_tags_name_one_dish() -> None:
     assert F.match("dinner", "sushi,ramen") is None                    # two dishes: which one is it?
     assert F.match("My new laptop", "apple,macbook") is None           # needs a food tag
     assert F.match("Snack", "apple,fruit,food")[0] == "apple"
+
+
+def test_drinks_and_fruit_prepare_themselves(tmp_path, monkeypatch):
+    """On a new computer (a cloud GPU) the Food Recognition photos aren't there: the export prepares them itself, and
+    the plate classes keep the numbers they had in the YOLO labels (0 = candy, without the background)."""
+    import subprocess
+
+    spec = P.load_sources()["frcitems"]
+    monkeypatch.setattr(P, "CACHE", tmp_path)
+    calls = []
+
+    def fake_prepare(cmd, check):
+        calls.append(cmd[-1])
+        names = yaml.safe_load((ROOT / "data" / "foodseg103_classes.json").read_text(encoding="utf-8"))
+        k = list(names.values()).index("banana") - 1
+        for d in ("images/train", "labels/train", "labels/val"):
+            (tmp_path / spec["root"] / d).mkdir(parents=True)
+        Image.new("RGB", (400, 300), "yellow").save(tmp_path / spec["root"] / "images/train/frc_1.jpg")
+        (tmp_path / spec["root"] / "labels/train/frc_1.txt").write_text(f"{k} 0.1 0.1 0.8 0.1 0.8 0.9\n")
+
+    monkeypatch.setattr(subprocess, "run", fake_prepare)
+    out = P.export_local_seg_crops({**spec, "min_images": 1}, tmp_path / "out", 256)
+    assert calls and calls[0].endswith("prepare_foodrec.py")
+    assert [r["label"] for r in csv.DictReader(open(out / "index.csv"))] == ["banana"]
+
+
+def test_large_files_are_fetched_in_bulk_and_checked(tmp_path, monkeypatch):
+    """Many small files come with one request per 200, are checked by hash, and finished ones aren't fetched again."""
+    import hashlib
+    import io
+    import json
+    import urllib.request
+
+    files = {f"d/{i}.jpg": f"photo {i}".encode() for i in range(5)}
+    (tmp_path / "d").mkdir()
+    by_oid = {}
+    for rel, data in files.items():
+        oid = hashlib.sha256(data).hexdigest()
+        by_oid[oid] = data
+        (tmp_path / rel).write_text(f"version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize {len(data)}\n")
+    bad = hashlib.sha256(b"photo 4").hexdigest()
+    asked = []
+
+    def fake_open(req, timeout):
+        if isinstance(req, str):
+            oid = req.rsplit("/", 1)[1]
+            return io.BytesIO(b"broken" if oid == bad else by_oid[oid])
+        asked.append(json.loads(req.data)["objects"])
+        return io.BytesIO(json.dumps({"objects": [
+            {"oid": o["oid"], "actions": {"download": {"href": f"https://cdn/{o['oid']}"}}} for o in asked[-1]]}).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_open)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    done = P.fetch_lfs_photos("https://x", tmp_path, list(files))
+    assert sorted(done) == sorted(files)[:4] and len(asked) == 1   # the damaged file is not accepted
+    assert all((tmp_path / r).read_bytes() == files[r] for r in done)
+    P.fetch_lfs_photos("https://x", tmp_path, sorted(done))
+    assert len(asked) == 1

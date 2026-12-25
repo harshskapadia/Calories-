@@ -23,9 +23,11 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import os
 import random
 import re
+import shutil
 import sys
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
@@ -144,6 +146,90 @@ def export(short_side: int = 256, workers: int = os.cpu_count() or 2, source: st
     return out_root
 
 
+def clone_without_photos(url: str, dst: Path) -> Path:
+    """Shallow git clone in which the large files stay small text placeholders (Git LFS pointers)."""
+    import subprocess
+
+    if not (dst / ".git").exists() or not (dst / "data.yaml").exists():
+        shutil.rmtree(dst, ignore_errors=True)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "-c", "core.longpaths=true", "-c", "filter.lfs.smudge=", "-c", "filter.lfs.process=",
+                        "-c", "filter.lfs.required=false", "clone", "-q", "--depth", "1", url, str(dst)],
+                       check=True, env={**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"})
+    return dst
+
+
+def fetch_lfs_photos(url: str, root: Path, rels: list[str], batch: int = 200) -> dict[str, Path]:
+    """Replace the placeholders of ``rels`` in a clone_without_photos() folder by the real files -> {rel: file}.
+
+    One request returns the download links of ``batch`` files; every file is checked against its SHA-256."""
+    import hashlib
+    import json
+    import time
+    import urllib.error
+    import urllib.request
+    from concurrent.futures import ThreadPoolExecutor
+
+    done: dict[str, Path] = {}
+    todo: dict[str, tuple[str, int]] = {}
+    for rel in rels:
+        f = root / rel
+        if not f.exists():
+            continue
+        head = f.read_bytes()[:200]
+        if head.startswith(b"version https://git-lfs"):
+            words = head.decode().split()
+            todo[rel] = (words[3].split(":")[1], int(words[5]))
+        else:
+            done[rel] = f
+
+    def links(part: list[str]) -> dict[str, str]:
+        body = json.dumps({"operation": "download", "transfers": ["basic"],
+                           "objects": [{"oid": todo[r][0], "size": todo[r][1]} for r in part]}).encode()
+        kind = "application/vnd.git-lfs+json"
+        for attempt in range(6):
+            try:
+                req = urllib.request.Request(f"{url}.git/info/lfs/objects/batch", data=body,
+                                             headers={"Accept": kind, "Content-Type": kind, "User-Agent": "git-lfs/3.4.0"})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    return {o["oid"]: o["actions"]["download"]["href"] for o in json.load(r)["objects"] if o.get("actions")}
+            except urllib.error.HTTPError as e:
+                wait = min(int(e.headers.get("Retry-After") or 0) or 30 * (attempt + 1), 330)
+                print(f"[export]   the server asks to wait (HTTP {e.code}): {wait} s", flush=True)
+                time.sleep(wait)
+            except OSError:
+                time.sleep(5 * (attempt + 1))
+        return {}
+
+    def fetch(job: tuple[str, str]) -> str | None:
+        rel, href = job
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(href, timeout=60) as r:
+                    data = r.read()
+                if hashlib.sha256(data).hexdigest() == todo[rel][0]:
+                    tmp = (root / rel).with_suffix(".part")
+                    tmp.write_bytes(data)
+                    tmp.replace(root / rel)
+                    return rel
+            except OSError:
+                pass
+            time.sleep(2 * (attempt + 1))
+        return None
+
+    names = list(todo)
+    with ThreadPoolExecutor(32) as pool:
+        for i in range(0, len(names), batch):
+            part = names[i:i + batch]
+            href = links(part)
+            for rel in pool.map(fetch, [(r, href[todo[r][0]]) for r in part if todo[r][0] in href]):
+                if rel:
+                    done[rel] = root / rel
+            if i // batch % 10 == 9:
+                print(f"[export]   {len(done)}/{len(rels)} files", flush=True)
+    return done
+
+
 def export_yolo_crops(spec: dict, out_root: Path, short_side: int) -> Path:
     """Detection dataset (YOLO txt boxes, Roboflow layout) -> one classification image per kept box.
 
@@ -151,20 +237,24 @@ def export_yolo_crops(spec: dict, out_root: Path, short_side: int) -> Path:
     ``<split>/<our label>/``. Small boxes (side < min_box of the photo) are skipped; dishes with fewer than
     ``min_images`` crops are dropped.
     """
-    from concurrent.futures import ThreadPoolExecutor
-
-    from huggingface_hub import hf_hub_download, snapshot_download
-
     keep, min_box = spec["keep"], spec.get("min_box", 0.12)
-    repo, kind = spec["hf"], "dataset"
-    names = yaml.safe_load(Path(hf_hub_download(repo, "data.yaml", repo_type=kind)).read_text(encoding="utf-8"))["names"]
-    # 1) the small box files only (~21k); 2) only the photos that contain a big enough box of a dish we keep.
-    # Files are fetched one by one from the Hub, so many parallel requests matter more than bandwidth.
+    repo = spec["hf"]
+    # 1) the small box files (~21k) in one git clone, with placeholders instead of photos; 2) only the photos that contain
+    # a big enough box of a dish we keep. Asking the Hub for the files one by one runs into its request limit (HTTP 429).
     print(f"[export] {repo}: downloading box files…", flush=True)
-    root = Path(snapshot_download(repo, repo_type=kind, allow_patterns=["*/labels*/*.txt"], max_workers=32))
+    root = clone_without_photos(f"https://huggingface.co/datasets/{repo}", CACHE / f"{out_root.name}_boxes")
+    hub = f"https://huggingface.co/datasets/{repo}"
+    boxes_wanted = [f.relative_to(root).as_posix() for d in spec["splits"] for f in sorted(root.glob(f"*/{d}/labels*/*.txt"))]
+    small = fetch_lfs_photos(hub, root, ["data.yaml", *boxes_wanted])   # this dataset stores even these as "large" files
+    if not boxes_wanted or len(small) <= 0.99 * len(boxes_wanted):
+        raise SystemExit(f"[export] {repo}: only {len(small)} of {len(boxes_wanted) + 1} box files could be downloaded. "
+                         "Wait a while and run the same command again (finished files are kept).")
+    names = yaml.safe_load((root / "data.yaml").read_text(encoding="utf-8"))["names"]
     jobs: dict[str, list[tuple[int, str, list[float]]]] = {}  # image path in repo -> [(k, label, box)]
     for split_dir in spec["splits"]:
         for label_file in sorted(root.glob(f"*/{split_dir}/labels*/*.txt")):
+            if label_file.relative_to(root).as_posix() not in small:
+                continue
             boxes = []
             for k, ln in enumerate(l.split() for l in label_file.read_text(encoding="utf-8").splitlines() if l.strip()):
                 if len(ln) >= 5 and names[int(ln[0])] in keep:
@@ -177,19 +267,10 @@ def export_yolo_crops(spec: dict, out_root: Path, short_side: int) -> Path:
                 jobs[img_rel] = boxes
     print(f"[export] {repo}: {len(jobs)} photos contain dishes we keep; downloading them…", flush=True)
 
-    def fetch(rel: str) -> tuple[str, str | None]:
-        try:
-            return rel, hf_hub_download(repo, rel, repo_type=kind)
-        except Exception as e:  # a missing/renamed photo shouldn't stop the export
-            print(f"[export]   skipped {rel}: {e}", flush=True)
-            return rel, None
-
-    local: dict[str, str | None] = {}
-    with ThreadPoolExecutor(32) as pool:
-        for i, (rel, path) in enumerate(pool.map(fetch, sorted(jobs)), 1):
-            local[rel] = path
-            if i % 1000 == 0:
-                print(f"[export]   {i}/{len(jobs)} photos", flush=True)
+    local = fetch_lfs_photos(hub, root, sorted(jobs))
+    if len(local) < 0.98 * len(jobs):   # going on would quietly lose test photos
+        raise SystemExit(f"[export] {repo}: only {len(local)} of {len(jobs)} photos could be downloaded. "
+                         "Wait a while and run the same command again (finished photos are kept).")
 
     rows: list[tuple[str, str, str]] = []
     for img_rel, boxes in sorted(jobs.items()):
@@ -237,9 +318,14 @@ def export_local_seg_crops(spec: dict, out_root: Path, short_side: int) -> Path:
     """
     src = CACHE / spec["root"]
     if not (src / "images").exists():
-        raise FileNotFoundError(f"{src} not found: run `python scripts/prepare_foodrec.py` first")
-    names_map = yaml.safe_load((CACHE / spec["names_from"]).read_text(encoding="utf-8"))["names"]
-    names = [names_map[i] for i in range(len(names_map))]
+        import importlib.util
+        import subprocess
+
+        if importlib.util.find_spec("cv2") is None:
+            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "opencv-python-headless"], check=True)
+        print(f"[export] {spec['root']} is not on this computer yet: preparing it (a few GB, once)…", flush=True)
+        subprocess.run([sys.executable, str(ROOT / spec["prepare"])], check=True)
+    names = list(json.loads((ROOT / spec["names_from"]).read_text(encoding="utf-8")).values())[1:]   # [0] = background
     keep, min_box, cap = spec["keep"], spec.get("min_box", 0.2), spec.get("max_per_class", 1500)
     rows: list[tuple[str, str, str]] = []
     for split_dir, local_split in spec["splits"].items():
@@ -330,7 +416,7 @@ def export_mmfood_names(spec: dict, out_root: Path, short_side: int) -> Path:
             return (rel, label, split)
         for attempt in range(3):
             try:
-                req = urllib.request.Request(url, headers={"User-Agent": "NutriSnap-dataset-prep"})
+                req = urllib.request.Request(url, headers={"User-Agent": "food-dataset-prep/1.0"})
                 with urllib.request.urlopen(req, timeout=30) as r:
                     data = r.read()
                 img = Image.open(BytesIO(data)).convert("RGB")
@@ -814,7 +900,9 @@ def splits_from_config(d: dict, export_missing: bool = False, workers: int = os.
             raise FileNotFoundError("Food-101 not exported yet: run `python run_all.py --steps data` first")
         return make_splits(root, **kwargs)
     specs = load_sources()
-    for src in sources:
+    # the sources that depend on other websites first: if one is unreachable, we know within minutes, not hours
+    for src in sorted(sources, key=lambda s: ("local_seg_crops", "yolo_crops").index(specs[s].get("type"))
+                      if specs[s].get("type") in ("local_seg_crops", "yolo_crops") else 2):
         idx = CACHE / source_dir(specs[src], short) / "index.csv"
         if specs[src].get("type") == "local_folder" or not idx.exists():
             if not export_missing and specs[src].get("type") != "local_folder":

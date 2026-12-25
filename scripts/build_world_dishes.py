@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 RAW = ROOT / "data" / "raw" / "wikidata"
 DOCS = ROOT / "docs"
-UA = "NutriSnapBot/1.0 (portfolio project; https://github.com/harshskapadia/Calories-)"
+UA = "food-dataset-prep/1.0 (food photo research script)"
 
 SPARQL = """SELECT ?d ?label ?desc (GROUP_CONCAT(DISTINCT ?cuisineL; separator="|") AS ?cuisines)
  (GROUP_CONCAT(DISTINCT ?countryL; separator="|") AS ?countries) (SAMPLE(?img) AS ?image) WHERE {

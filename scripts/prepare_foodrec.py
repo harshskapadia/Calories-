@@ -19,6 +19,7 @@ import json
 import shutil
 import sys
 import tarfile
+import time
 import urllib.request
 import zlib
 from pathlib import Path
@@ -35,7 +36,6 @@ from foodrec_map import map_name  # noqa: E402
 CACHE = ROOT / "data" / "cache"
 RAW = CACHE / "foodrec2022" / "raw"
 OUT = CACHE / "foodrec2022"
-SEG = CACHE / "foodseg103"
 MIX = CACHE / "plate_mix"
 URL = ("https://www.dropbox.com/scl/fi/9esq3k4r8two9mhqizyvf/food-recognition-2022-DatasetNinja.tar"
        "?rlkey=s28sauo9frx6dkdrql3i6kn10&dl=1")
@@ -61,16 +61,27 @@ def download(dst: Path) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_suffix(".part")
     print("[foodrec] downloading Food Recognition 2022 from Dataset Ninja (a few GB, once)…", flush=True)
-    req = urllib.request.Request(URL, headers={"User-Agent": "NutriSnap-dataset-prep"})
-    with urllib.request.urlopen(req) as r, open(tmp, "wb") as f:
-        total = int(r.headers.get("Content-Length") or 0)
-        got, step = 0, 0
-        while chunk := r.read(1 << 20):
-            f.write(chunk)
-            got += len(chunk)
-            if got >= step:
-                print(f"[foodrec]   {got / 1e9:.2f}" + (f" / {total / 1e9:.2f} GB" if total else " GB"), flush=True)
-                step += 250 << 20
+    req = urllib.request.Request(URL, headers={"User-Agent": "food-dataset-prep/1.0"})
+    for attempt in range(4):
+        got = total = step = 0
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+                total = int(r.headers.get("Content-Length") or 0)
+                while chunk := r.read(1 << 20):
+                    f.write(chunk)
+                    got += len(chunk)
+                    if got >= step:
+                        print(f"[foodrec]   {got / 1e9:.2f}" + (f" / {total / 1e9:.2f} GB" if total else " GB"), flush=True)
+                        step += 250 << 20
+            if got > 1e8 and (not total or got == total):
+                break
+            problem = f"only {got / 1e9:.2f} GB arrived"
+        except OSError as e:
+            problem = str(e)
+        print(f"[foodrec] download interrupted ({problem}); trying again", flush=True)
+        time.sleep(20 * (attempt + 1))
+    else:
+        raise SystemExit("[foodrec] the download failed four times: try again later")
     tmp.replace(dst)
 
 
@@ -184,11 +195,8 @@ def main() -> None:
     ap.add_argument("--tar", type=Path, default=None,
                     help="use an archive you downloaded yourself (e.g. in the browser) instead of downloading it")
     args = ap.parse_args()
-    seg_yaml = SEG / "data.yaml"
-    if not seg_yaml.exists():
-        raise SystemExit("run `python scripts/prepare_foodseg.py` first (the mixed dataset uses its class list)")
-    names_map = yaml.safe_load(seg_yaml.read_text(encoding="utf-8"))["names"]
-    names = [names_map[i] for i in range(len(names_map))]
+    # class 0 is the background; the YOLO ids are 0-based without it
+    names = list(json.loads((ROOT / "data" / "foodseg103_classes.json").read_text(encoding="utf-8")).values())[1:]
 
     if args.tar:
         tar_path = args.tar.expanduser().resolve()

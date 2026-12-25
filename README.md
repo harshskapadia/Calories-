@@ -717,7 +717,8 @@ v9 showed that training again on the same photos gains nothing (it tied v8), so 
 
 **Run it** (about 9-11 hours, free): on kaggle.com choose *Create → New Notebook → File → Import Notebook* and give it
 `notebooks/train_v10_kaggle.ipynb`; set *Accelerator: GPU T4 x2* and *Internet: On*; then *Save Version → Save & Run All*.
-Download `v10_results.zip` from the Output tab when it is done.
+Download `v10_results.zip` from the Output tab when it is done. The photo sets that need other websites are fetched first, so
+a blocked download shows up early.
 
 ## Error analysis
 

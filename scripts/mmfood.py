@@ -25,7 +25,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw" / "mmfood"
 IMG = RAW / "images"
-UA = "NutriSnap/1.0 (portfolio project; https://github.com/harshskapadia/Calories-)"
+UA = "food-dataset-prep/1.0 (food photo research script)"
 
 
 def sample(n: int, seed: int = 0, holdout: float = 0.2) -> None:

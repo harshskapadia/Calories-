@@ -1,0 +1,47 @@
+# v10: a bigger model on many more photos, trained on a free Kaggle GPU (notebooks/train_v10_kaggle.ipynb).
+#
+# v9 showed that training again on the same photos gains nothing, so v10 changes what matters:
+#   - new photos: `flickr` (openly licensed photos their owners tagged with our dishes; most go to the world dishes, where
+#     v8 is weakest: 64% on Commons photos vs 89% on Food-101) and four times as many MM-Food phone photos
+#   - ConvNeXt-Small (50M parameters, twice v8's), pretrained on ImageNet-12k; not warm-started from v8, so the
+#     validation photos are new to it too
+#   - mixup/cutmix and averaged weights (EMA), which make training on imperfect labels steadier
+# Tested on exactly the photos v8 was tested on. To beat (same photos, 407 dishes): 85.15% top-1, 95.13% top-5,
+# macro F1 0.754.
+experiment: multi_world_v10_convnext_small
+data:
+  name: multiworld10
+  sources: [food101, indian43, indianfoods15, cafsd, frcitems, turkish25, mmfood, commons, flickr]
+  keep_test_from: results/multi_world_v8_convnext_tiny/predictions.csv
+  short_side: 336
+  val_frac: 0.08
+  seed: 42
+model:
+  backbone: convnext_small.in12k_ft_in1k
+  pretrained: true
+  drop_rate: 0.1
+train:
+  img_size: 288
+  epochs: 12
+  samples_per_epoch: 200000
+  max_hours: 7.5                   # Kaggle stops after 12 h: fewer epochs are planned if 12 don't fit
+  batch_size: 64                   # 2 x 16 GB
+  lr: 2.0e-4
+  weight_decay: 0.05
+  label_smoothing: 0.1
+  mixup: 0.2
+  cutmix: 1.0
+  mix_prob: 0.5
+  ema: 0.9998
+  warmup_epochs: 0.5
+  freeze_backbone_epochs: 0
+  patience: 12
+  amp: true
+  num_workers: 4
+  balanced_sampling: true
+augment:
+  phone_aug: true
+  randaugment: true
+  ra_magnitude: 7
+  color_jitter: 0.2
+  random_erasing: 0.1

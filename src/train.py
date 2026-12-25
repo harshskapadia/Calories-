@@ -11,6 +11,7 @@ curves, and optional Weights & Biases logging (``--wandb``).
 from __future__ import annotations
 
 import argparse
+import copy
 import csv
 import json
 import math
@@ -109,6 +110,40 @@ def plot_history(csv_path: Path, out_png: Path) -> None:
     plt.close(fig)
 
 
+class EMA:
+    """A running average of the weights: usually a little more accurate and steadier than the last step's weights,
+    most of all with noisy labels. Validated and saved instead of the raw weights when ``train.ema`` is set."""
+
+    def __init__(self, model: nn.Module, decay: float):
+        self.decay, self.steps = decay, 0
+        self.model = copy.deepcopy(model).eval().requires_grad_(False)
+
+    @torch.no_grad()
+    def update(self, model: nn.Module) -> None:
+        self.steps += 1
+        d = min(self.decay, (1 + self.steps) / (10 + self.steps))   # short memory at the start
+        for a, b in zip(self.model.state_dict().values(), model.state_dict().values()):
+            a.lerp_(b, 1 - d) if a.is_floating_point() else a.copy_(b)
+
+
+def mix_batch(x: torch.Tensor, y: torch.Tensor, mixup: float, cutmix: float, prob: float):
+    """Blend each photo with another one of the batch (mixup) or paste a piece of it in (cutmix): stops the model from
+    memorising single photos, also wrongly labelled ones. Returns x, second labels, share of the first label."""
+    if np.random.rand() >= prob or not (mixup or cutmix):
+        return x, y, 1.0
+    perm = torch.randperm(len(y), device=y.device)
+    if cutmix and (not mixup or np.random.rand() < 0.5):
+        lam = float(np.random.beta(cutmix, cutmix))
+        h, w = x.shape[2:]
+        ch, cw = int(h * (1 - lam) ** 0.5), int(w * (1 - lam) ** 0.5)
+        top, left = np.random.randint(0, h - ch + 1), np.random.randint(0, w - cw + 1)
+        x = x.clone()
+        x[:, :, top:top + ch, left:left + cw] = x[perm, :, top:top + ch, left:left + cw]
+        return x, y[perm], 1 - ch * cw / (h * w)
+    lam = float(np.random.beta(mixup, mixup))
+    return x.lerp(x[perm], 1 - lam), y[perm], lam
+
+
 def ensure_splits(cfg: dict[str, Any]) -> None:
     """Create the config's train/val/test manifests if they don't exist yet (data must be exported)."""
     if all(manifest_path(cfg, s).exists() for s in ("train", "val", "test")):
@@ -143,6 +178,12 @@ def train(cfg: dict[str, Any], out_dir: Path, use_wandb: bool = False) -> dict[s
     print(f"device={device} backbone={mcfg['backbone']} params={count_params(model)/1e6:.2f}M "
           f"classes={len(classes)} train={len(loaders['train'].dataset)} val={len(loaders['val'].dataset)}")
 
+    ema = EMA(model, tcfg["ema"]) if tcfg.get("ema") else None
+    net = model   # what runs the training step; ``model`` is always the plain model that gets saved
+    if device.type == "cuda" and torch.cuda.device_count() > 1 and tcfg.get("multi_gpu", True):
+        net = nn.DataParallel(model)
+        print(f"using {torch.cuda.device_count()} GPUs")
+
     criterion = nn.CrossEntropyLoss(label_smoothing=tcfg.get("label_smoothing", 0.0))
     # no weight decay on norms/biases
     decay, no_decay = [], []
@@ -153,10 +194,10 @@ def train(cfg: dict[str, Any], out_dir: Path, use_wandb: bool = False) -> dict[s
         lr=tcfg["lr"],
     )
     steps_per_epoch = len(loaders["train"])
-    total_steps = steps_per_epoch * tcfg["epochs"]
-    scheduler = torch.optim.lr_scheduler.LambdaLR(
-        optimizer, lr_lambda(int(steps_per_epoch * tcfg.get("warmup_epochs", 0)), total_steps)
-    )
+    epochs = tcfg["epochs"]
+    warmup = int(steps_per_epoch * tcfg.get("warmup_epochs", 0))
+    plan = {"lr": lr_lambda(warmup, steps_per_epoch * epochs)}
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda step: plan["lr"](step))
     scaler = torch.amp.GradScaler("cuda", enabled=amp and device.type == "cuda")
 
     run = None
@@ -174,7 +215,7 @@ def train(cfg: dict[str, Any], out_dir: Path, use_wandb: bool = False) -> dict[s
     if last is not None and last.get("classes") != classes:
         print("found a stopped run with different dishes: starting fresh")
         last = None
-    if last is not None and last.get("epoch", 0) >= tcfg["epochs"]:
+    if last is not None and last.get("epoch", 0) >= epochs:
         last = None  # all epochs done (stopped during calibration): just train again
     if last is not None:
         # a stopped run: continue after its last finished epoch. Delete this folder to start from scratch instead.
@@ -186,6 +227,13 @@ def train(cfg: dict[str, Any], out_dir: Path, use_wandb: bool = False) -> dict[s
             scheduler.load_state_dict(st["scheduler"])
             scaler.load_state_dict(st["scaler"])
             best_acc, best_epoch, bad_epochs = st["best_acc"], st["best_epoch"], st["bad_epochs"]
+            if st.get("epochs", epochs) != epochs:   # shortened by max_hours in the stopped run: same plan
+                epochs = st["epochs"]
+                plan["lr"] = lr_lambda(warmup, steps_per_epoch * epochs)
+            if ema and st.get("ema"):   # last.pt holds the averaged weights; training goes on from the raw ones
+                model.load_state_dict(st["raw"])
+                ema.model.load_state_dict(st["ema"])
+                ema.steps = st["ema_steps"]
         else:  # a run from before resume.pt existed: same weights and LR schedule, fresh optimizer moments
             import warnings
 
@@ -197,14 +245,17 @@ def train(cfg: dict[str, Any], out_dir: Path, use_wandb: bool = False) -> dict[s
             best_acc, best_epoch = float(best.get("val_acc", -1.0)), int(best.get("epoch", -1))
             bad_epochs = done - best_epoch if best_epoch > 0 else 0
         start_epoch = done + 1
-        print(f"resuming after epoch {done} of {tcfg['epochs']} (best val acc so far {best_acc:.3f} at epoch {best_epoch})", flush=True)
+        print(f"resuming after epoch {done} of {epochs} (best val acc so far {best_acc:.3f} at epoch {best_epoch})", flush=True)
     else:
         with open(log_path, "w", newline="", encoding="utf-8") as f:
             csv.writer(f).writerow(fields)
 
     freeze_epochs = tcfg.get("freeze_backbone_epochs", 0)
     freeze_stages = tcfg.get("freeze_stages", 0)
-    for epoch in range(start_epoch, tcfg["epochs"] + 1):
+    mix = (tcfg.get("mixup", 0.0), tcfg.get("cutmix", 0.0), tcfg.get("mix_prob", 0.0))
+    started, epoch = time.time(), start_epoch - 1
+    while epoch < epochs:
+        epoch += 1
         set_backbone_trainable(model, epoch > freeze_epochs)
         model.train()
         if freeze_stages:
@@ -220,9 +271,12 @@ def train(cfg: dict[str, Any], out_dir: Path, use_wandb: bool = False) -> dict[s
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
             if channels_last:
                 x = x.contiguous(memory_format=torch.channels_last)
+            x, y2, lam = mix_batch(x, y, *mix) if mix[2] else (x, y, 1.0)
             with autocast_ctx(device, amp):
-                logits = model(x)
+                logits = net(x)
                 loss = criterion(logits.float(), y)
+                if lam < 1:
+                    loss = lam * loss + (1 - lam) * criterion(logits.float(), y2)
             optimizer.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
@@ -230,6 +284,8 @@ def train(cfg: dict[str, Any], out_dir: Path, use_wandb: bool = False) -> dict[s
             scaler.step(optimizer)
             scaler.update()
             scheduler.step()
+            if ema:
+                ema.update(model)
             loss_sum += loss.detach() * len(y)
             correct += (logits.argmax(1) == y).sum()
             seen += len(y)
@@ -237,7 +293,8 @@ def train(cfg: dict[str, Any], out_dir: Path, use_wandb: bool = False) -> dict[s
                 print(f"  ep{epoch} step {step}/{steps_per_epoch} loss {loss.item():.3f}", flush=True)
         loss_sum, correct = loss_sum.item(), correct.item()
 
-        val = evaluate_loader(model, loaders["val"], device, amp, criterion)
+        final = ema.model if ema else model   # the weights that are checked and saved
+        val = evaluate_loader(final, loaders["val"], device, amp, criterion)
         row = {
             "epoch": epoch,
             "lr": optimizer.param_groups[0]["lr"],
@@ -256,18 +313,29 @@ def train(cfg: dict[str, Any], out_dir: Path, use_wandb: bool = False) -> dict[s
         if run:
             run.log(row)
 
-        save_checkpoint(out_dir / "last.pt", model, classes, cfg, epoch=epoch, val_acc=val["acc"])
+        save_checkpoint(out_dir / "last.pt", final, classes, cfg, epoch=epoch, val_acc=val["acc"])
         if val["acc"] > best_acc:
             best_acc, best_epoch, bad_epochs = val["acc"], epoch, 0
-            save_checkpoint(out_dir / "best.pt", model, classes, cfg, epoch=epoch, val_acc=val["acc"])
+            save_checkpoint(out_dir / "best.pt", final, classes, cfg, epoch=epoch, val_acc=val["acc"])
         else:
             bad_epochs += 1
         torch.save({"epoch": epoch, "optimizer": optimizer.state_dict(), "scheduler": scheduler.state_dict(),
                     "scaler": scaler.state_dict(), "best_acc": best_acc, "best_epoch": best_epoch,
-                    "bad_epochs": bad_epochs}, resume_path)
+                    "bad_epochs": bad_epochs, "epochs": epochs,
+                    **({"raw": model.state_dict(), "ema": ema.model.state_dict(), "ema_steps": ema.steps} if ema else {})},
+                   resume_path)
         if bad_epochs >= tcfg.get("patience", 5):
             print(f"early stopping at epoch {epoch} (best epoch {best_epoch})")
             break
+        if tcfg.get("max_hours") and epoch == start_epoch:
+            # a free cloud GPU stops after a fixed time: plan as many epochs as fit, so the learning rate still comes
+            # down to zero and the test and export steps still get their turn
+            fit = epoch + int((tcfg["max_hours"] * 3600 - (time.time() - started)) / row["epoch_time_s"])
+            if fit < epochs:
+                epochs = max(fit, epoch + 1)
+                plan["lr"] = lr_lambda(warmup, steps_per_epoch * epochs)
+                print(f"one epoch takes {row['epoch_time_s'] / 60:.0f} min: planning {epochs} epochs to fit in "
+                      f"{tcfg['max_hours']} hours", flush=True)
 
     plot_history(log_path, out_dir / "curves.png")
     from src.calibrate import calibrate_checkpoint  # local import: calibrate imports from this module

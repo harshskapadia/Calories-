@@ -697,6 +697,28 @@ learning rate) changes.
 
 Raw outputs: [`results/ablation_gpu.md`](results/ablation_gpu.md), per-model folders in [`results/`](results/).
 
+### v10: a bigger model and 41,000 new open photos (free cloud GPU)
+
+v9 showed that training again on the same photos gains nothing (it tied v8), so v10 changes the photos and the model.
+**Not trained yet:** the numbers to beat are v8's 85.15% top-1, 95.13% top-5 and macro F1 0.754.
+
+- **Where v8 is weak:** 89% right on Food-101 photos but only 64% on the world dishes from Wikimedia Commons, which had
+  ~70 training photos each.
+- **New photos:** `scripts/build_flickr_dishes.py` searched all 100 million photos of YFCC100M (Flickr) for openly
+  licensed ones (CC BY / CC BY-SA) named after exactly one of our dishes, in any language, and kept those that an AI
+  description or a second food tag confirms: **41,377 photos of 349 dishes** (`data/flickr_dishes.csv.gz`, with each
+  photo's owner and licence). About 50 rare dishes (rendang, jollof rice, bigos...) still get only a handful: open
+  photos of them hardly exist. MM-Food phone photos go from 100 to up to 400 per dish.
+- **Fair test:** the new photos only train, never test; copies of test photos are found by picture hash and left out;
+  `keep_test_from` gives v10 exactly the photos v8 was tested on. `scripts/compare_models.py` says whether a
+  difference is larger than chance.
+- **Model and recipe:** ConvNeXt-Small (50M parameters, pretrained on ImageNet-12k) at 288 px, with mixup/cutmix and
+  averaged weights (EMA), which cope better with imperfect labels. `max_hours` plans the epochs to fit a free session.
+
+**Run it** (about 9-11 hours, free): on kaggle.com choose *Create → New Notebook → File → Import Notebook* and give it
+`notebooks/train_v10_kaggle.ipynb`; set *Accelerator: GPU T4 x2* and *Internet: On*; then *Save Version → Save & Run All*.
+Download `v10_results.zip` from the Output tab when it is done.
+
 ## Error analysis
 
 Full analysis: [`notebooks/02_error_analysis.ipynb`](notebooks/02_error_analysis.ipynb) (EfficientNet-B0, 20-class run, 3,000 test images).

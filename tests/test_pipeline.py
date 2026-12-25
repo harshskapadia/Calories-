@@ -182,3 +182,24 @@ def test_phone_augmentations(photo: Image.Image) -> None:
     assert x.shape == (3, IMG, IMG)
     out = RandomJPEG(p=1.0)(photo)
     assert out.size == photo.size and out.mode == "RGB"
+
+
+def test_ema_and_mixing() -> None:
+    """Averaged weights move towards the model; mixed batches keep their shape and a sensible label share."""
+    from src.train import EMA, mix_batch
+
+    net = torch.nn.Linear(4, 2)
+    ema = EMA(net, 0.9)
+    before = ema.model.weight.clone()
+    with torch.no_grad():
+        net.weight.add_(1.0)
+    for _ in range(200):
+        ema.update(net)
+    assert torch.allclose(ema.model.weight, net.weight, atol=1e-3) and not torch.allclose(before, net.weight)
+
+    x, y = torch.rand(8, 3, 32, 32), torch.arange(8)
+    for mixup, cutmix in ((0.2, 0.0), (0.0, 1.0), (0.2, 1.0)):
+        for _ in range(20):
+            a, y2, lam = mix_batch(x, y, mixup, cutmix, 1.0)
+            assert a.shape == x.shape and sorted(y2.tolist()) == list(range(8)) and 0 <= lam <= 1
+    assert mix_batch(x, y, 0.2, 1.0, 0.0)[2] == 1.0

@@ -127,8 +127,11 @@ def photos(sources: list[str]) -> list[dict]:
 
     specs, out = load_sources(), []
     for src in sources:
-        d = CACHE / specs[src]["dir"]
-        idx = d / "index.csv"
+        # the export folder is named after its size (flickr_256, flickr_336...): take the largest one there is
+        found = sorted(CACHE.glob(specs[src]["dir"].replace("_256", "_*") + "/index.csv"),
+                       key=lambda p: int(p.parent.name.rsplit("_", 1)[-1]) if p.parent.name.rsplit("_", 1)[-1].isdigit() else 0)
+        idx = found[-1] if found else CACHE / specs[src]["dir"] / "index.csv"
+        d = idx.parent
         if not idx.exists():
             print(f"[clean] {src}: not exported yet ({idx} missing) - run the training command once first; skipped")
             continue

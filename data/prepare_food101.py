@@ -99,6 +99,8 @@ def export(short_side: int = 256, workers: int = os.cpu_count() or 2, source: st
         return export_local_seg_crops(spec, out_root, short_side)
     if spec.get("type") == "mmfood_names":
         return export_mmfood_names(spec, out_root, short_side)
+    if spec.get("type") == "flickr_photos":
+        return export_flickr_photos(spec, out_root, short_side)
     if spec.get("type") == "commons_thumbs":
         return export_commons_thumbs(spec, out_root, short_side)
 
@@ -530,6 +532,116 @@ def export_commons_thumbs(spec: dict, out_root: Path, short_side: int) -> Path:
     return out_root
 
 
+def yfcc_photo_url(url: str) -> str:
+    """Where Amazon's open-data copy of YFCC100M keeps a Flickr photo: named after the MD5 of its address, written
+    without the leading zero of each byte (0a -> a)."""
+    import hashlib
+
+    h = "".join(f"{b:x}" for b in hashlib.md5(url.encode()).digest())
+    return f"https://multimedia-commons.s3-us-west-2.amazonaws.com/data/images/{h[:3]}/{h[3:6]}/{h}.jpg"
+
+
+def export_flickr_photos(spec: dict, out_root: Path, short_side: int) -> Path:
+    """Openly licensed Flickr photos of our dishes (list: data/flickr_dishes.csv.gz, scripts/build_flickr_dishes.py),
+    from Amazon's public copy. Already-downloaded photos are skipped, so a stopped export can simply be run again."""
+    import gzip
+    import hashlib
+    import time
+    import urllib.error
+    import urllib.request
+    from concurrent.futures import ThreadPoolExecutor
+
+    with gzip.open(ROOT / spec["list"], "rt", newline="", encoding="utf-8") as f:
+        jobs = [(r["url"], r["label"]) for r in csv.DictReader(f)]
+    print(f"[export] Flickr (open licences): {len(jobs)} photos of {len({j[1] for j in jobs})} dishes; downloading…", flush=True)
+
+    def fetch(job) -> tuple | None:
+        url, label = job
+        rel = f"train/{label}/{hashlib.md5(url.encode()).hexdigest()[:16]}.jpg"
+        dst = out_root / rel
+        if dst.exists():
+            return (rel, label, "train")
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(yfcc_photo_url(url), timeout=30) as r:
+                    data = r.read()
+                img = Image.open(BytesIO(data)).convert("RGB")
+                if min(img.size) < 150:   # Flickr's "photo unavailable" picture and tiny scans
+                    return None
+                sc = short_side / min(img.size)
+                if sc < 1:
+                    img = img.resize((round(img.width * sc), round(img.height * sc)), Image.BICUBIC)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                img.save(dst, "JPEG", quality=90)
+                return (rel, label, "train")
+            except urllib.error.HTTPError as e:
+                if e.code in (403, 404):
+                    return None
+                time.sleep(2 * (attempt + 1))
+            except Exception:  # noqa: BLE001
+                time.sleep(2 * (attempt + 1))
+        return None
+
+    rows, failed, seen = [], 0, set()
+    with ThreadPoolExecutor(spec.get("workers", 32)) as pool:
+        for i, r in enumerate(pool.map(fetch, jobs), 1):
+            if r:
+                digest = hashlib.md5((out_root / r[0]).read_bytes()).hexdigest()
+                if digest not in seen:   # the same picture under two addresses (or a placeholder)
+                    seen.add(digest)
+                    rows.append(r)
+            else:
+                failed += 1
+            if i % 5000 == 0:
+                print(f"[export]   {i}/{len(jobs)} photos ({failed} not available)", flush=True)
+    if failed > 0.3 * len(jobs):
+        raise SystemExit(f"[export] {failed} of {len(jobs)} Flickr photos failed: check the internet connection and run the "
+                         "same command again (finished photos are kept).")
+    out_root.mkdir(parents=True, exist_ok=True)
+    with open(out_root / "index.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["path", "label", "split"])
+        w.writerows(rows)
+    print(f"[export] Flickr: wrote {len(rows)} photos ({failed} not available) -> {out_root / 'index.csv'}")
+    return out_root
+
+
+def picture_hash(path: Path) -> int:
+    """64-bit difference hash: (almost) the same for copies of one photo at other sizes and qualities."""
+    with Image.open(path) as im:
+        im.draft("L", (64, 64))
+        g = im.convert("L").resize((9, 8), Image.BILINEAR)
+    import numpy as np
+
+    px = np.asarray(g, dtype=np.int16)
+    return int(sum(1 << i for i in np.flatnonzero(px[:, :-1] < px[:, 1:]).tolist()))
+
+
+def copies_of_held_out(root: Path, new: list[str], held_out: list[str], max_bits: int = 3) -> set[str]:
+    """The ``new`` photos that are (nearly) the same picture as a held-out one. The same Flickr photo can also be on
+    Wikimedia Commons: training on it would make the test score look better than it is."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import numpy as np
+
+    def one(p: str) -> int:
+        try:
+            return picture_hash(root / p)
+        except OSError:
+            return 0
+
+    with ThreadPoolExecutor(os.cpu_count() or 2) as pool:
+        a = np.array(list(pool.map(one, new)), dtype=np.uint64)
+        b = np.unique(np.array(list(pool.map(one, held_out)), dtype=np.uint64))
+    bits = np.array([bin(i).count("1") for i in range(65536)], dtype=np.uint8)
+    out = set()
+    for i, h in enumerate(a):
+        x = np.bitwise_xor(b, h).view(np.uint16).reshape(-1, 4)
+        if len(b) and int(bits[x].sum(1).min()) <= max_bits:
+            out.add(new[i])
+    return out
+
+
 def build_combined_index(sources: list[str], short_side: int, name: str) -> Path:
     """Merge several exported sources into data/cache/index_<name>.csv (paths relative to data/cache),
     mapping labels through each source's aliases so shared dishes become one class."""
@@ -585,16 +697,26 @@ def make_splits(
     index_file: Path | None = None,
     min_test: int = 20,
     keep_splits_from: str | None = None,
+    keep_test_from: str | None = None,
+    train_only: tuple[str, ...] = (),
 ) -> dict[str, Path]:
     """Write stratified train/val/test manifests (paths relative to ``image_root``).
 
     Classes with fewer than ``min_test`` test images get a test set held out of their train pool,
     so every class is evaluated. Food-101 (250 test images per class) is unaffected.
+
+    ``train_only``: folders (sources) whose labels are not checked by people, so they never enter val or test.
+    ``keep_test_from``: an earlier model's results/<run>/predictions.csv. Exactly the photos it was tested on become the
+    test set, so both models sit the same exam, also on a computer that never had the earlier run's split files.
     """
     by_split: dict[str, dict[str, list[str]]] = {"train": defaultdict(list), "test": defaultdict(list)}
+    extra: dict[str, list[str]] = defaultdict(list)
     with open(index_file or image_root / "index.csv", newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            by_split[row["split"]][row["label"]].append(row["path"])
+            if row["path"].split("/")[0] in train_only:
+                extra[row["label"]].append(row["path"])
+            else:
+                by_split[row["split"]][row["label"]].append(row["path"])
 
     classes = sorted(by_split["train"])
     rng = random.Random(seed)
@@ -641,6 +763,25 @@ def make_splits(
               f"{sum(same_photo(p) in prev for r in out.values() for p, _ in r)} photos "
               f"({moved} moved back)")
 
+    if keep_test_from:
+        with open(ROOT / keep_test_from, newline="", encoding="utf-8") as fh:
+            exam = {same_photo(r["path"]) for r in csv.DictReader(fh)}
+        everything = [r for rows in out.values() for r in rows]
+        val = {p for p, _ in out["val"]}
+        out = {"train": [], "val": [], "test": []}
+        for path, cls in everything:
+            out["test" if same_photo(path) in exam else "val" if path in val else "train"].append((path, cls))
+        print(f"[split] same test photos as {keep_test_from}: found {len(out['test'])} of {len(exam)}")
+        if len(out["test"]) < 0.9 * len(exam):
+            print("[split] WARNING: many of those test photos are missing here, so the scores are not directly comparable")
+
+    if extra:
+        known = {c for _, c in out["train"]}
+        new = [(p, c) for c in sorted(extra) if c in known for p in sorted(extra[c])]
+        copies = copies_of_held_out(image_root, [p for p, _ in new], [p for s in ("val", "test") for p, _ in out[s]])
+        out["train"] += [(p, c) for p, c in new if p not in copies]
+        print(f"[split] {len(new) - len(copies)} extra training photos ({len(copies)} left out: copies of test photos)")
+
     SPLITS.mkdir(parents=True, exist_ok=True)
     paths = {}
     for split, rows in out.items():
@@ -666,7 +807,7 @@ def splits_from_config(d: dict, export_missing: bool = False, workers: int = os.
     kwargs = dict(name=d["name"], num_classes=d.get("num_classes"), class_selection=d.get("class_selection", "first"),
                   train_per_class=d.get("train_per_class"), val_per_class=d.get("val_per_class"),
                   test_per_class=d.get("test_per_class"), val_frac=d.get("val_frac", 0.1), seed=d.get("seed", 42),
-                  keep_splits_from=d.get("keep_splits_from"))
+                  keep_splits_from=d.get("keep_splits_from"), keep_test_from=d.get("keep_test_from"))
     if not sources:
         root = export(short, workers) if export_missing else CACHE / f"food101_{short}"
         if not (root / "index.csv").exists():
@@ -680,7 +821,8 @@ def splits_from_config(d: dict, export_missing: bool = False, workers: int = os.
                 raise FileNotFoundError(f"dataset {src!r} not exported yet: run `python run_all.py --steps data` first")
             export(short, workers, source=src)
     index = build_combined_index(sources, short, d["name"])
-    return make_splits(CACHE, index_file=index, **kwargs)
+    train_only = tuple(source_dir(specs[s], short) for s in sources if specs[s].get("train_only"))
+    return make_splits(CACHE, index_file=index, train_only=train_only, **kwargs)
 
 
 def main() -> None:

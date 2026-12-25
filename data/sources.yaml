@@ -142,10 +142,11 @@ mmfood:
   dir: mmfood_256
   license: OpenRAIL
   url: https://huggingface.co/datasets/Humanbased-AI/MM-Food-100K
-  # photos are full-size (~1.45 MB each, the server can't send smaller ones): only new dishes, 100 photos each,
-  # keeps the download to ~4.8 GB (photos are shrunk to 256 px as they arrive, so disk use stays ~100 MB)
-  max_per_class: 100               # new dishes, on top of the warm-started model
-  max_per_class_extra: 0           # no extra photos for dishes the model already knows (they have thousands)
+  # photos are full-size (~1.45 MB each, the server can't send smaller ones) and shrunk to 256 px as they arrive, so
+  # disk use stays small but the download is big. v7-v9 used 100 and 0; since v10 training runs on a cloud GPU with a
+  # fast connection, and these are real phone photos, the kind the app gets
+  max_per_class: 400
+  max_per_class_extra: 150
   test_frac: 0.1
   min_images: 60
   names:                           # our label: [their dish names]
@@ -235,6 +236,18 @@ commons:
   min_images: 30                  # a new dish needs this many photos after the download
   keep: [wd_Q24027629]            # halal snack pack: kept with fewer photos (asked for by a user)
   workers: 6                      # parallel downloads (polite to Wikimedia)
+
+flickr:
+  max_short_side: 336            # the originals are 500 px wide
+  # Openly licensed Flickr photos (YFCC100M) whose owners tagged them with one of our dishes, in any language: many more
+  # real photos of the world dishes the model is weakest at. The list data/flickr_dishes.csv.gz has every photo's
+  # address, owner and licence (scripts/build_flickr_dishes.py). Downloaded from Amazon's public copy, not from Flickr.
+  type: flickr_photos
+  list: data/flickr_dishes.csv.gz
+  dir: flickr_256
+  license: CC BY 2.0 / CC BY-SA 2.0 (per photo, see the list)
+  train_only: true                # tags are not checked by people: never used to test the model
+  workers: 32
 
 my_photos:
   # your own photos: data/my_photos/<dish name>/*.jpg (see data/my_photos/README.md). Never committed to git.

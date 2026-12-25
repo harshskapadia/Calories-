@@ -164,3 +164,68 @@ def test_new_image_size_keeps_the_split(tmp_path: Path, monkeypatch: pytest.Monk
     test = {r["path"] for r in csv.DictReader(open(out["test"], encoding="utf-8"))}
     train = {r["path"] for r in csv.DictReader(open(out["train"], encoding="utf-8"))}
     assert "food101_336/train/pizza/3.jpg" in test and "food101_336/train/pizza/3.jpg" not in train
+
+
+def _noise(path: Path, seed: int, size: tuple[int, int] = (320, 240)) -> None:
+    """A photo-like random picture (large soft blobs), different for every seed."""
+    import random
+
+    rng = random.Random(seed)
+    small = Image.new("RGB", (8, 6))
+    small.putdata([tuple(rng.randrange(256) for _ in range(3)) for _ in range(48)])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    small.resize(size, Image.BICUBIC).save(path, quality=92)
+
+
+def test_web_photos_only_train_and_same_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tagged web photos (train_only) never reach val/test, copies of test photos are left out, and keep_test_from gives
+    exactly the earlier model's test photos, also when the image size of the export changed."""
+    monkeypatch.setattr(P, "ROOT", tmp_path)
+    monkeypatch.setattr(P, "SPLITS", tmp_path / "splits")
+    root = tmp_path / "cache"
+    rows = []
+    for i in range(60):
+        rel = f"good_336/{'test' if i < 10 else 'train'}/pizza/{i}.jpg"
+        _noise(root / rel, i)
+        rows.append((rel, "pizza", rel.split("/")[1]))
+    for i in range(30):
+        rel = f"web_336/train/pizza/{i}.jpg"
+        _noise(root / rel, 1000 + i)
+        rows.append((rel, "pizza", "train"))
+    _noise(root / "web_336/train/pizza/copy.jpg", 3, size=(200, 150))   # test photo 3, smaller
+    rows.append(("web_336/train/pizza/copy.jpg", "pizza", "train"))
+    with open(root / "index.csv", "w", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerows([("path", "label", "split"), *rows])
+    exam = [f"good_256/{'test' if i < 10 else 'train'}/pizza/{i}.jpg" for i in (0, 1, 2, 3, 20, 21)]
+    with open(tmp_path / "predictions.csv", "w", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerows([("path", "true"), *[(p, "pizza") for p in exam]])
+
+    paths = P.make_splits(root, "x", keep_test_from="predictions.csv", train_only=("web_336",))
+    got = {s: [r["path"] for r in csv.DictReader(open(p, encoding="utf-8"))] for s, p in paths.items()}
+    assert {P.same_photo(p) for p in got["test"]} == {P.same_photo(p) for p in exam}
+    assert not [p for p in got["val"] + got["test"] if p.startswith("web_")]
+    web = [p for p in got["train"] if p.startswith("web_")]
+    assert "web_336/train/pizza/copy.jpg" not in web and len(web) == 30
+    assert len(got["train"]) + len(got["val"]) + len(got["test"]) == 60 + 30
+
+
+def test_photo_address_on_amazon() -> None:
+    # checked against the bucket: these addresses exist there
+    assert P.yfcc_photo_url("http://farm1.staticflickr.com/38/76008300_c573cc6e42.jpg").count("/") == 7
+    import hashlib
+
+    u = "http://farm1.staticflickr.com/1/29060_e90c2a0c1c.jpg"
+    plain = hashlib.md5(u.encode()).hexdigest()
+    assert "0" in plain and len(P.yfcc_photo_url(u).split("/")[-1]) < len(plain) + 4   # leading zeros are left out
+
+
+def test_flickr_tags_name_one_dish() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import build_flickr_dishes as F
+
+    assert F.match("lunch", "padthai,thai food")[0] == "pad_thai"
+    assert F.match("IMG_1", "lahmacun,istanbul")[0] == "lahmacun"
+    assert F.match("Banana bread", "food,baking") is None              # a longer name that is something else
+    assert F.match("dinner", "sushi,ramen") is None                    # two dishes: which one is it?
+    assert F.match("My new laptop", "apple,macbook") is None           # needs a food tag
+    assert F.match("Snack", "apple,fruit,food")[0] == "apple"

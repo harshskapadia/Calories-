@@ -82,7 +82,7 @@ async function init() {
   const mainModel = fetchWithProgress("model/nutrisnap.int8.onnx", (f) => {
     state.loadProgress = f;
     setStatus(state.pendingBlob ? `Got your photo. I'll check it as soon as the model is ready (${Math.round(f * 100)}%)…`
-      : `Downloading the model… ${Math.round(f * 100)}% (34 MB, once; then it's on your phone)`, f);
+      : `Downloading the model… ${Math.round(f * 100)}% (57 MB, once; then it's on your phone)`, f);
   });
   const [meta, foods] = await Promise.all([
     fetch("model/meta.json").then((r) => r.json()),
@@ -105,7 +105,7 @@ async function init() {
   $("nutrition").hidden = false;
 
   // ready as soon as the main model is in; the helper model (it double-checks dishes both know) follows quietly
-  setStatus("Downloading the model… (34 MB, once; then it's on your phone)", state.loadProgress);
+  setStatus("Downloading the model… (57 MB, once; then it's on your phone)", state.loadProgress);
   state.session = await ort.InferenceSession.create(await mainModel, opts);
   state.helper = null;
   setStatus(`Ready: ${dishCount()} dishes, running on this device.`, 1, true);
@@ -248,7 +248,7 @@ async function analyze(blob) {
   const probs = combineProbs(softmax(avg, state.meta.temperature), helperProbs);
   // "might be a dish I don't know": the main model's strongest raw score is unusually low for a dish it knows
   // (threshold = the 5th percentile on known test photos; scripts/calibrate_unknown.py). The low-confidence rule below
-  // covers the rest. Together they flag ~65% of photos of unknown dishes and ~6% of known ones.
+  // covers the rest. With v5 they flagged ~65% of photos of unknown dishes and ~6% of known ones.
   const maxLogit = Math.max(...avg);
   state.unknownish = !!(state.meta.ood && maxLogit < state.meta.ood.max_logit);
   const top = probs.map((p, i) => [p, i]).sort((a, b) => b[0] - a[0]).slice(0, 3);

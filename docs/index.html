@@ -537,8 +537,8 @@
       <details>
         <summary>How it works &amp; credits</summary>
         <ul>
-          <li><b>Dish model:</b> ConvNeXt-Tiny fine-tuned on Food-101, two Indian food datasets, Central Asian Food Scenes, Food Recognition 2022, TurkishFoods-25, MM-Food-100K phone photos and Wikimedia Commons photos of world dishes (425 dishes, drinks and fruits), with the previous model as a helper: <b>87.4% top-1</b>
-            on the 228 long-standing dishes, ~52% on the newer world dishes; int8 ONNX (2 × 34 MB) running in your browser with ONNX Runtime Web, so no photo is uploaded.</li>
+          <li><b>Dish model:</b> ConvNeXt-Small fine-tuned on Food-101, two Indian food datasets, Central Asian Food Scenes, Food Recognition 2022, TurkishFoods-25, MM-Food-100K phone photos, Wikimedia Commons photos and openly licensed (CC BY, CC BY-SA) Flickr photos from YFCC100M (407 dishes, drinks and fruits): <b>87.2% top-1</b>
+            on 36,391 test photos, ~70% on the world dishes from Wikimedia Commons; int8 ONNX (57 MB) running in your browser with ONNX Runtime Web, so no photo is uploaded.</li>
           <li><b>Identify anything:</b> CLIP (open_clip ViT-B/32, DataComp-XL) against every USDA food plus world dishes from Wikidata;
             world-dish nutrition is approximate (borrowed from the most similar USDA food).</li>
           <li><b>Whole plate:</b> Ultralytics YOLO26 instance segmentation (AGPL-3.0) trained on FoodSeg103 (103 foods and
@@ -577,12 +577,12 @@
   </div>
 
   <script src="ort/ort.wasm.min.js"></script>
-  <script src="app.js?v=89754b8471"></script>
+  <script src="app.js?v=cd03cdf83a"></script>
   <script src="products.js?v=e5ca09a42f"></script>
   <script src="openvocab.js?v=120121e28d"></script>
   <script src="plate.js?v=f75ede5795"></script>
   <script src="diary.js?v=cdecc65b5d"></script>
-  <script src="learn.js?v=2ea2bc66d9"></script>
+  <script src="learn.js?v=7cf8ad21ca"></script>
   <script src="quicklog.js?v=aa93a584cd"></script>
   <script src="weight.js?v=804c49732f"></script>
   <script src="backup.js?v=25515281fa"></script>

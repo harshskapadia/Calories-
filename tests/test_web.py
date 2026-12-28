@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import re
 from pathlib import Path
@@ -389,12 +390,26 @@ def test_helper_survives_merges() -> None:
     sys.path.insert(0, str(DOCS.parent / "scripts"))
     from build_web import helper_parents
 
-    meta = json.loads((DOCS / "model" / "meta.json").read_text(encoding="utf-8"))
-    merge = yaml.safe_load((DOCS.parent / "data" / "class_merges.yaml").read_text(encoding="utf-8"))["merge"]
-    v9 = set(meta["classes"]) - set(merge) - set(meta["drop"])
-    par = helper_parents(meta["helper"]["classes"], v9, merge)
+    root = DOCS.parent
+    with open(root / "results" / "multi_world_v4_convnext_tiny" / "per_class.csv", encoding="utf-8") as f:
+        v4 = [r["class"] for r in csv.DictReader(f)]
+    v9 = set(json.loads((DOCS / "model" / "meta.json").read_text(encoding="utf-8"))["classes"])
+    merge = yaml.safe_load((root / "data" / "class_merges.yaml").read_text(encoding="utf-8"))["merge"]
+    par = helper_parents(v4, v9, merge)
     assert par == {"beignets": "donuts", "filet_mignon": "steak", "momos": "dumplings"}
-    assert all(k in v9 or k in par for k in meta["helper"]["classes"])
+    assert all(k in v9 or k in par for k in v4)
+
+
+def test_every_model_file_the_app_needs_is_there() -> None:
+    """Offline use fails as a whole if one listed file is missing; learned photos belong to one dish model."""
+    meta = json.loads((DOCS / "model" / "meta.json").read_text(encoding="utf-8"))
+    core = re.search(r"const CORE = \[(.*?)\];", (DOCS / "sw.js").read_text(encoding="utf-8"), re.S).group(1)
+    for f in re.findall(r'"(model/[^"]+|data/[^"]+|ort/[^"]+)"', core):
+        assert (DOCS / f).exists(), f
+    assert ("model/" + meta["helper"]["file"] in core) if "helper" in meta else "helper" not in core
+    assert len(meta["classes"]) == 407 and meta["ood"]["max_logit"] > 0
+    learn = (DOCS / "learn.js").read_text(encoding="utf-8")
+    assert "mv: LEARN_MODEL" in learn and "m.mv === LEARN_MODEL" in learn
 
 
 def test_past_days() -> None:

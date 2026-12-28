@@ -1,0 +1,10 @@
+{
+  "experiment": "multi_world_v10_convnext_small",
+  "best_val_acc": 0.8641569741631892,
+  "best_epoch": 4,
+  "params": 49767671,
+  "num_classes": 407,
+  "temperature": 0.7951,
+  "val_ece_before": 0.0941,
+  "val_ece_after": 0.0178
+}

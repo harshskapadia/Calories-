@@ -700,7 +700,26 @@ Raw outputs: [`results/ablation_gpu.md`](results/ablation_gpu.md), per-model fol
 ### v10: a bigger model and 41,000 new open photos (free cloud GPU)
 
 v9 showed that training again on the same photos gains nothing (it tied v8), so v10 changes the photos and the model.
-**Not trained yet:** the numbers to beat are v8's 85.15% top-1, 95.13% top-5 and macro F1 0.754.
+Trained on Kaggle's free GPUs (2 × T4, 4 epochs in 7.5 hours), and now the model in the app.
+
+| Same 36,391 test photos, 407 dishes | v8 | **v10** | change |
+|---|---|---|---|
+| Top-1 | 85.25% | **87.24%** | **+1.99** (95% range +1.68 to +2.33) |
+| Top-5 | 95.19% | **96.71%** | +1.52 |
+| Macro F1 | 0.753 | **0.789** | +0.036 |
+| Top-1, Food-101 photos (25,250) | 88.8% | **90.1%** | +1.3 |
+| Top-1, world dishes from Commons (4,925) | 63.6% | **69.6%** | +6.0 |
+| Top-1, MM-Food phone photos (921) | 71.4% | **83.5%** | +12.1 |
+| Top-1, Indian dishes, 43 classes (1,527) | **92.4%** | 90.7% | -1.7 |
+| Top-1, drinks and fruit (701) | **86.0%** | 84.9% | -1.1 |
+
+MM-Food test photos were only checked for exact copies of training photos, so part of that gain could be near-identical
+photos. Validation accuracy was still rising in the last epoch, so longer training may add a little more.
+
+**In the app:** one 57 MB int8 file replaces the two 34 MB ones. On 1,620 test photos that neither model had trained on
+(Food-101, Central Asian and phone photos, 45 from Commons), the app's v8 + v4 helper got 87.2%, v10 alone 89.1% and
+v10 + helper 89.4%; the helper's +0.3 is within chance, so it was dropped. Time per photo is unchanged (~0.5 s on one desktop
+core, both mirrored views).
 
 - **Where v8 is weak:** 89% right on Food-101 photos but only 64% on the world dishes from Wikimedia Commons, which had
   ~70 training photos each.

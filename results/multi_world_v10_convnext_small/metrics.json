@@ -1,0 +1,14 @@
+{
+  "experiment": "multi_world_v10_convnext_small",
+  "backbone": "convnext_small.in12k_ft_in1k",
+  "split": "test",
+  "num_images": 36391,
+  "num_classes": 407,
+  "top1": 0.872413508834602,
+  "top5": 0.967134731114836,
+  "macro_f1": 0.7890410510214506,
+  "ece": 0.0146,
+  "temperature": 0.7951,
+  "params_m": 49.77,
+  "cpu_latency_ms": 211.7
+}

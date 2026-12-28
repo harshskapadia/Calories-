@@ -5,6 +5,7 @@
 "use strict";
 
 const LEARN_KEY = "nutrisnap.learned.v1";
+const LEARN_MODEL = "v10";   // fingerprints of different dish models can't be compared: change this with every new model
 const LEARN_MAX = 300;     // most recent corrections kept (~300 KB)
 const LEARN_SIM = 0.8;     // cosine similarity: catches 93% of re-shots of the same meal, 0% of different-dish pairs
 const LEARN_SAME = 0.97;   // a near-identical memory is updated instead of duplicated
@@ -14,6 +15,7 @@ const learn = { mem: null, offer: null };
 function learnLoad() {
   if (learn.mem) return learn.mem;
   try { learn.mem = JSON.parse(localStorage.getItem(LEARN_KEY) || "[]"); } catch { learn.mem = []; }
+  learn.mem = learn.mem.filter((m) => m.mv === LEARN_MODEL);
   for (const m of learn.mem) m.v = learnUnpack(m.e);
   return learn.mem;
 }
@@ -61,7 +63,7 @@ function learnRemember(key) {
   if (!e || !state.foods.has(key)) return;
   const near = learnNearest(e);
   if (near && near.sim >= LEARN_SAME) { near.m.k = key; near.m.t = Date.now(); }
-  else learnLoad().push({ k: key, t: Date.now(), e: learnPack(e), v: e });
+  else learnLoad().push({ k: key, t: Date.now(), mv: LEARN_MODEL, e: learnPack(e), v: e });
   learnSave();
   $("learn").hidden = true;
   renderLearned();
